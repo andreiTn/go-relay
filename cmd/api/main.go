@@ -27,8 +27,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	fmt.Println("Api started")
-
 	db, err := connectToDB(cfg)
 	if err != nil {
 		fmt.Println(err)
@@ -47,9 +45,12 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 	})
 
+	fmt.Println("Api started")
+
 	err = http.ListenAndServe(cfg.ApiUrl, nil)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
+
 }
