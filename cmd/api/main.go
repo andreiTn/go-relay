@@ -8,7 +8,9 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
+	"relay/internal/adapters/postgres"
 	"relay/internal/config"
+	"relay/internal/transport/httpapi"
 )
 
 func connectToDB(cfg config.Config) (*sql.DB, error) {
@@ -27,30 +29,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	db, err := connectToDB(cfg)
+	db, err := postgres.Open(cfg)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
-
-	err = db.Ping()
-	if err != nil {
-		fmt.Println(err)
-		os.Exit(1)
-	}
-
 	defer db.Close()
 
-	http.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	})
-
-	fmt.Println("Api started")
-
-	err = http.ListenAndServe(cfg.ApiUrl, nil)
-	if err != nil {
-		fmt.Println(err)
-		os.Exit(1)
-	}
-
+	server := httpapi.NewServer()
+	err = http.ListenAndServe(cfg.ApiUrl, server.Handler())
 }
