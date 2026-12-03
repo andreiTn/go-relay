@@ -1,0 +1,11 @@
+services:
+  api:
+    build:
+      target: debug
+    security_opt:
+      # Delve has to pause the API process. The default container policy blocks that.
+      - seccomp:unconfined
+    ports:
+      # IDE attaches to localhost:2345 on Windows. That forwards to Delve inside the container.
+      # Port 8080 is still published by docker-compose.yml.
+      - "2345:2345"

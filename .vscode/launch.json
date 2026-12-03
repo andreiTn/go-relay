@@ -1,0 +1,25 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "name": "API on host",
+        "type": "go",
+        "request": "launch",
+        "mode": "debug",
+        "program": "${workspaceFolder}/cmd/api",
+        "envFile": "${workspaceFolder}/.env"
+      },
+      {
+        "name": "API in Docker",
+        "type": "go",
+        "request": "attach",
+        "mode": "remote",
+        "host": "127.0.0.1",
+        "port": 2345,
+        "substitutePath": [
+          { "from": "${workspaceFolder}", "to": "/src" }
+        ]
+      }
+    ]
+  }
+  

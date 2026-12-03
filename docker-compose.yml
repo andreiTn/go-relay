@@ -1,6 +1,8 @@
 services:
   api:
-    build: .
+    build:
+      context: . # this host folder is sent to the build
+      target: runtime # the stage with only the API binary (Dockerfile ... AS runtime)
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
     ports:
