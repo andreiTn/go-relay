@@ -24,3 +24,16 @@ services:
       interval: 2s
       timeout: 5s
       retries: 10
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf
+      # The name mqtt-data is the disk defined at the bottom of this file.
+      # The path after the colon is the folder inside the container.
+      - mqtt-data:/mosquitto/data
+
+volumes:
+  mqtt-data:
