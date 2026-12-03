@@ -1,29 +1,63 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
 	"net/http"
 	"os"
 
+	"relay/internal/adapters/mqtt"
 	"relay/internal/adapters/postgres"
 	"relay/internal/config"
 	"relay/internal/transport/httpapi"
+
+	pahomqtt "github.com/eclipse/paho.mqtt.golang"
 )
 
-func main() {
+func loadConfig() config.Config {
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
+	return cfg
+}
 
+func connectToDb(cfg config.Config) *sql.DB {
 	db, err := postgres.Open(cfg)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
+
+	return db
+}
+
+func connectToMqtt(cfg config.Config) pahomqtt.Client {
+	client, err := mqtt.Connect(cfg.MqttUrl)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	return client
+}
+
+func listenAndServe(cfg config.Config) {
+	server := httpapi.NewServer()
+	err := http.ListenAndServe(cfg.ApiUrl, server.Handler())
+	if err != nil {
+		fmt.Println(err)
+	}
+}
+
+func main() {
+	cfg := loadConfig()
+
+	db := connectToDb(cfg)
 	defer db.Close()
 
-	server := httpapi.NewServer()
-	err = http.ListenAndServe(cfg.ApiUrl, server.Handler())
+	client := connectToMqtt(cfg)
+	defer client.Disconnect(250)
+
+	listenAndServe(cfg)
 }

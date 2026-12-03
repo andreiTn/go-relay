@@ -5,6 +5,7 @@ services:
       target: runtime # the stage with only the API binary (Dockerfile ... AS runtime)
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      MQTT_URL: tcp://mqtt:1883
     ports:
       - "8080:8080"
     depends_on:
