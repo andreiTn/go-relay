@@ -3,16 +3,19 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 )
 
 type Config struct {
 	DatabaseUrl string
 	ApiUrl      string
 	MqttUrl     string
+	WorkerPool  int
 }
 
 const (
-	apiUrl = ":8080"
+	apiUrl            = ":8080"
+	defaultWorkerPool = "4"
 )
 
 func Load() (Config, error) {
@@ -26,9 +29,20 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("missing MQTT_URL")
 	}
 
+	workerPool := os.Getenv("WORKER_POOL")
+	if workerPool == "" {
+		workerPool = defaultWorkerPool
+	}
+
+	wp, err := strconv.Atoi(workerPool)
+	if err != nil {
+		wp = 4
+	}
+
 	return Config{
 		ApiUrl:      apiUrl,
 		DatabaseUrl: databaseUrl,
 		MqttUrl:     mqttUrl,
+		WorkerPool:  wp,
 	}, nil
 }

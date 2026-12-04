@@ -7,6 +7,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"relay/internal/config"
+	"relay/internal/domain"
 )
 
 func Open(cfg config.Config) (*sql.DB, error) {
@@ -19,4 +20,31 @@ func Open(cfg config.Config) (*sql.DB, error) {
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
 	return db, nil
+}
+
+func InsertEvent(db *sql.DB, event domain.Event) error {
+	_, err := db.Exec(`
+		insert into events (account_id, event_id, units, occurred_at)
+		values ($1, $2, $3, $4)
+		on conflict (account_id, event_id) do nothing
+	`, event.AccountID, event.EventID, event.Units, event.OccurredAt)
+	if err != nil {
+		return fmt.Errorf("insert event: %w", err)
+	}
+	return nil
+}
+
+func RecordFailure(db *sql.DB, accountID, eventID string) (int, error) {
+	var attempts int
+	err := db.QueryRow(`
+		insert into event_failures (account_id, event_id, attempts)
+		values ($1, $2, 1)
+		on conflict (account_id, event_id)
+		do update set attempts = event_failures.attempts + 1
+		returning attempts
+	`, accountID, eventID).Scan(&attempts)
+	if err != nil {
+		return 0, fmt.Errorf("record failure: %w", err)
+	}
+	return attempts, nil
 }
