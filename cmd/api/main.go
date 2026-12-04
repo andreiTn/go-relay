@@ -9,6 +9,7 @@ import (
 	"relay/internal/adapters/mqtt"
 	"relay/internal/adapters/postgres"
 	"relay/internal/config"
+	"relay/internal/domain"
 	"relay/internal/transport/httpapi"
 
 	pahomqtt "github.com/eclipse/paho.mqtt.golang"
@@ -42,8 +43,11 @@ func connectToMqtt(cfg config.Config) pahomqtt.Client {
 	return client
 }
 
-func listenAndServe(cfg config.Config) {
-	server := httpapi.NewServer()
+func listenAndServe(cfg config.Config, client pahomqtt.Client) {
+	server := httpapi.NewServer(func(event domain.Event) error {
+		return mqtt.Publish(client, event)
+	})
+
 	err := http.ListenAndServe(cfg.ApiUrl, server.Handler())
 	if err != nil {
 		fmt.Println(err)
@@ -59,5 +63,5 @@ func main() {
 	client := connectToMqtt(cfg)
 	defer client.Disconnect(250)
 
-	listenAndServe(cfg)
+	listenAndServe(cfg, client)
 }

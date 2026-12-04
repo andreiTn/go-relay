@@ -1,3 +1,21 @@
 .env
 docs
 README.md
+
+# Go build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+__debug_bin
+__debug_bin.exe
+
+bin/
+dist/
+vendor/
+
+go.work
+go.work.sum

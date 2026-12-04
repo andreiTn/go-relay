@@ -1,7 +1,9 @@
 package mqtt
 
 import (
+	"encoding/json"
 	"fmt"
+	"relay/internal/domain"
 	"time"
 
 	pahomqtt "github.com/eclipse/paho.mqtt.golang"
@@ -27,4 +29,32 @@ func Connect(brokerUrl string) (pahomqtt.Client, error) {
 	}
 
 	return client, nil
+}
+
+func Publish(client pahomqtt.Client, event domain.Event) error {
+	body, err := json.Marshal(struct {
+		AccountID  string    `json:"account_id"`
+		EventID    string    `json:"event_id"`
+		Units      int       `json:"units"`
+		OccurredAt time.Time `json:"occurred_at"`
+	}{
+		AccountID:  event.AccountID,
+		EventID:    event.EventID,
+		Units:      event.Units,
+		OccurredAt: event.OccurredAt,
+	})
+	if err != nil {
+		return err
+	}
+
+	token := client.Publish("relay/events", 1, false, body)
+	if !token.WaitTimeout(mqttConnTimeout) {
+		return fmt.Errorf("mqtt publish timeout")
+	}
+
+	if err := token.Error(); err != nil {
+		return fmt.Errorf("mqtt publish: %w", err)
+	}
+
+	return nil
 }

@@ -11,5 +11,17 @@ Get-Content .env | ForEach-Object {
 test events
 
 ```
-curl.exe -s -w "\n%{http_code}" -X POST http://localhost:8080/v1/events -H "Content-Type: application/json" --data-binary "[{\"account_id\":\"alpha\",\"event_id\":\"1\",\"units\":2,\"occurred_at\":\"2026-12-03T09:00:00Z\"}]"
+curl.exe -s -w "\n%{http_code}" -X POST http://localhost:8080/v1/events -H "Content-Type: application/json" --data-binary "@good.json"
+```
+
+publish
+
+```
+docker compose exec mqtt mosquitto_sub -h localhost -t relay/events -v
+```
+
+
+subscribe
+```
+docker compose exec mqtt mosquitto_pub -h localhost -t relay/events -q 1 -m "a message"
 ```

@@ -2,15 +2,19 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
+	"relay/internal/app"
 	"relay/internal/domain"
 )
 
-type Server struct{}
+type Server struct {
+	publish func(domain.Event) error
+}
 
-func NewServer() *Server {
-	return &Server{}
+func NewServer(publish func(domain.Event) error) *Server {
+	return &Server{publish: publish}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -44,6 +48,17 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			OccurredAt: item.OccurredAt,
 		})
 	}
-	_ = events
+
+	err = app.Accept(events, s.publish)
+	if errors.Is(err, app.ErrInvalid) {
+		http.Error(w, "invalid batch", http.StatusBadRequest)
+		return
+	}
+
+	if err != nil {
+		http.Error(w, "publish failed", http.StatusServiceUnavailable)
+		return
+	}
+
 	w.WriteHeader(http.StatusAccepted)
 }
