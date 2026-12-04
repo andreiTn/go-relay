@@ -30,3 +30,9 @@ debug
 ```
 docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d --build api
 ```
+
+
+migrations
+```
+Get-Content .\migrations\0001_accounts.sql | docker compose exec -T postgres psql -U <user> -d <db>
+```
