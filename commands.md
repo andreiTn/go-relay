@@ -25,3 +25,8 @@ subscribe
 ```
 docker compose exec mqtt mosquitto_pub -h localhost -t relay/events -q 1 -m "a message"
 ```
+
+debug
+```
+docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d --build api
+```

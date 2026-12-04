@@ -43,10 +43,27 @@ func connectToMqtt(cfg config.Config) pahomqtt.Client {
 	return client
 }
 
-func listenAndServe(cfg config.Config, client pahomqtt.Client) {
-	server := httpapi.NewServer(func(event domain.Event) error {
-		return mqtt.Publish(client, event)
-	})
+func listenAndServe(
+	cfg config.Config,
+	db *sql.DB,
+	client pahomqtt.Client,
+) {
+	server := httpapi.NewServer(
+		func(event domain.Event) error {
+			return mqtt.Publish(client, event)
+		},
+		func() error {
+			if err := db.Ping(); err != nil {
+				return fmt.Errorf("postgress %w", err)
+			}
+			open := client.IsConnectionOpen()
+			if !open {
+				return fmt.Errorf("mqtt disconnected")
+			}
+
+			return nil
+		},
+	)
 
 	err := http.ListenAndServe(cfg.ApiUrl, server.Handler())
 	if err != nil {
@@ -63,5 +80,5 @@ func main() {
 	client := connectToMqtt(cfg)
 	defer client.Disconnect(250)
 
-	listenAndServe(cfg, client)
+	listenAndServe(cfg, db, client)
 }
