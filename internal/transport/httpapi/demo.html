@@ -22,7 +22,7 @@
       color: var(--ink);
       background:
         radial-gradient(ellipse at top, #fbf8f2 0%, var(--paper) 55%, #e7dfd2 100%);
-      font-family: "Palatino Linotype", Palatino, "Iowan Old Style", Georgia, serif;
+      font-family: Georgia, serif;
     }
 
     main {
@@ -120,6 +120,42 @@
       font-size: 0.95rem;
       font-style: italic;
     }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin: 1.5rem 0;
+    }
+
+    .preset {
+      color: var(--muted);
+      font-size: 0.68rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    select,
+    button {
+      padding: 0.55rem 1.1rem;
+      border: 1px solid var(--ink);
+      background: transparent;
+      color: var(--ink);
+      font: inherit;
+    }
+
+    select { letter-spacing: 0.04em; }
+
+    button {
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    button.stop {
+      border-color: var(--fault);
+      color: var(--fault);
+    }
   </style>
 </head>
 <body>
@@ -128,6 +164,16 @@
     <h1>Relay</h1>
     <hr class="rule">
     <p class="lede">Totals and pace. The same lines, every second.</p>
+    <div class="controls">
+      <label class="preset" for="count">Preset</label>
+      <select id="count">
+        <option value="1000">1,000</option>
+        <option value="100000">100,000</option>
+        <option value="1000000">1,000,000</option>
+      </select>
+      <button id="start" type="button">Send</button>
+      <button id="stop" class="stop" type="button">Stop</button>
+    </div>
     <ul class="ledger">
       <li><span class="name">Accepted</span><span class="num" id="events_accepted">0</span></li>
       <li><span class="name">Stored</span><span class="num" id="events_stored">0</span></li>
@@ -180,6 +226,19 @@
 
     refresh()
     setInterval(refresh, 1000)
+
+    document.getElementById("start").addEventListener("click", function () {
+      const count = Number(document.getElementById("count").value)
+      fetch("http://localhost:8090/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ count: count })
+      })
+    })
+
+    document.getElementById("stop").addEventListener("click", function () {
+      fetch("http://localhost:8090/stop", { method: "POST" })
+    })
   </script>
 </body>
 </html>
