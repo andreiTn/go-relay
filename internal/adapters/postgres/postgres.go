@@ -139,12 +139,50 @@ func InsertStatement(db *sql.DB, id, accountID string, start, end time.Time) err
 func GetStatement(db *sql.DB, id string) (domain.Statement, error) {
 	var s domain.Statement
 	err := db.QueryRow(`
-		select id, account_id, status, units, total_cents
+		select id, account_id, window_start, window_end, status, units, total_cents
 		from statements
 		where id = $1
-	`, id).Scan(&s.ID, &s.AccountID, &s.Status, &s.Units, &s.TotalCents)
+	`, id).Scan(&s.ID, &s.AccountID, &s.WindowStart, &s.WindowEnd, &s.Status, &s.Units, &s.TotalCents)
 	if err != nil {
 		return domain.Statement{}, fmt.Errorf("get statement: %w", err)
 	}
 	return s, nil
+}
+
+func SumUnits(db *sql.DB, accountID string, start, end time.Time) (int, error) {
+	var n int
+	err := db.QueryRow(`
+		select coalesce(sum(units), 0)
+		from events
+		where account_id = $1
+		  and occurred_at >= $2
+		  and occurred_at < $3
+	`, accountID, start, end).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("sum units: %w", err)
+	}
+	return n, nil
+}
+
+func StoreStatementTotal(db *sql.DB, id string, units, cents int) error {
+	_, err := db.Exec(`
+		update statements
+		set units = $2, total_cents = $3, status = 'ready'
+		where id = $1 and status = 'pending'
+	`, id, units, cents)
+	if err != nil {
+		return fmt.Errorf("store statement total: %w", err)
+	}
+	return nil
+}
+
+func CountStatements(db *sql.DB, status string) (int, error) {
+	var n int
+	err := db.QueryRow(`
+		select count(*) from statements where status = $1
+	`, status).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count statements: %w", err)
+	}
+	return n, nil
 }

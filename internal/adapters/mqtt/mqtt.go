@@ -22,10 +22,11 @@ type Delivery struct {
 }
 
 const (
-	mqttConnTimeout    = 5 * time.Second
-	MqttApiClientId    = "relay-api"
-	MqttWorkerClientId = "relay-worker"
-	MqttEventsTopic    = "relay/events"
+	mqttConnTimeout     = 5 * time.Second
+	MqttApiClientId     = "relay-api"
+	MqttWorkerClientId  = "relay-worker"
+	MqttEventsTopic     = "relay/events"
+	MqttStatementsTopic = "relay/statements"
 )
 
 func (d Delivery) Ack() { d.ack() }
@@ -73,6 +74,24 @@ func Publish(client pahomqtt.Client, event domain.Event) error {
 	return nil
 }
 
+func PublishStatement(client pahomqtt.Client, id string) error {
+	body, err := json.Marshal(struct {
+		ID string `json:"id"`
+	}{ID: id})
+	if err != nil {
+		return err
+	}
+
+	token := client.Publish(MqttStatementsTopic, 1, false, body)
+	if !token.WaitTimeout(mqttConnTimeout) {
+		return fmt.Errorf("mqtt publish timeout")
+	}
+	if err := token.Error(); err != nil {
+		return fmt.Errorf("mqtt publish: %w", err)
+	}
+	return nil
+}
+
 func ConnectWorker(brokerURL string) (pahomqtt.Client, error) {
 	opts := pahomqtt.NewClientOptions()
 	opts.AddBroker(brokerURL)
@@ -107,6 +126,32 @@ func Subscribe(client pahomqtt.Client, jobs chan<- Delivery) error {
 	return nil
 }
 
+func SubscribeStatements(client pahomqtt.Client, jobs chan<- Delivery) error {
+	token := client.Subscribe(MqttStatementsTopic, 1, func(_ pahomqtt.Client, msg pahomqtt.Message) {
+		jobs <- Delivery{Payload: msg.Payload(), ack: msg.Ack}
+	})
+	if !token.WaitTimeout(mqttConnTimeout) {
+		return fmt.Errorf("mqtt subscribe timeout")
+	}
+	if err := token.Error(); err != nil {
+		return fmt.Errorf("mqtt subscribe: %w", err)
+	}
+	return nil
+}
+
+func DecodeStatement(payload []byte) (string, error) {
+	var body struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(payload, &body); err != nil {
+		return "", err
+	}
+	if body.ID == "" {
+		return "", fmt.Errorf("missing statement id")
+	}
+	return body.ID, nil
+}
+
 func Decode(payload []byte) (domain.Event, error) {
 	var body eventMessage
 	if err := json.Unmarshal(payload, &body); err != nil {
@@ -118,4 +163,5 @@ func Decode(payload []byte) (domain.Event, error) {
 		Units:      body.Units,
 		OccurredAt: body.OccurredAt,
 	}, nil
+
 }

@@ -15,15 +15,18 @@ import (
 )
 
 type Server struct {
-	publish         func(domain.Event) error
-	ready           func() error
-	stored          func() (int, error)
-	accepted        func() int
-	duplicates      func() (int, error)
-	inFlight        func() (int, error)
-	lastError       func() (string, error)
-	createStatement func(accountID string, start, end time.Time) (string, error)
-	getStatement    func(id string) (domain.Statement, error)
+	publish           func(domain.Event) error
+	ready             func() error
+	stored            func() (int, error)
+	accepted          func() int
+	duplicates        func() (int, error)
+	inFlight          func() (int, error)
+	lastError         func() (string, error)
+	createStatement   func(accountID string, start, end time.Time) (string, error)
+	getStatement      func(id string) (domain.Statement, error)
+	publishStatement  func(id string) error
+	statementsPending func() (int, error)
+	statementsReady   func() (int, error)
 }
 
 type statusWriter struct {
@@ -71,17 +74,23 @@ func NewServer(
 	lastError func() (string, error),
 	createStatement func(accountID string, start, end time.Time) (string, error),
 	getStatement func(id string) (domain.Statement, error),
+	publishStatement func(id string) error,
+	statementsPending func() (int, error),
+	statementsReady func() (int, error),
 ) *Server {
 	return &Server{
-		publish:         publish,
-		ready:           ready,
-		stored:          stored,
-		accepted:        accepted,
-		duplicates:      duplicates,
-		inFlight:        inFlight,
-		lastError:       lastError,
-		createStatement: createStatement,
-		getStatement:    getStatement,
+		publish:           publish,
+		ready:             ready,
+		stored:            stored,
+		accepted:          accepted,
+		duplicates:        duplicates,
+		inFlight:          inFlight,
+		lastError:         lastError,
+		createStatement:   createStatement,
+		getStatement:      getStatement,
+		publishStatement:  publishStatement,
+		statementsPending: statementsPending,
+		statementsReady:   statementsReady,
 	}
 }
 
@@ -174,13 +183,27 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	pending, err := s.statementsPending()
+	if err != nil {
+		http.Error(w, "stats failed", http.StatusServiceUnavailable)
+		return
+	}
+
+	readyCount, err := s.statementsReady()
+	if err != nil {
+		http.Error(w, "stats failed", http.StatusServiceUnavailable)
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(StatsResponse{
-		EventsStored:   n,
-		EventsAccepted: s.accepted(),
-		Duplicates:     duplicates,
-		WorkerInFlight: inFlight,
-		LastError:      lastError,
+		EventsStored:      n,
+		EventsAccepted:    s.accepted(),
+		Duplicates:        duplicates,
+		WorkerInFlight:    inFlight,
+		LastError:         lastError,
+		StatementsPending: pending,
+		StatementsReady:   readyCount,
 	})
 }
 
@@ -208,6 +231,11 @@ func (s *Server) handleStatements(w http.ResponseWriter, r *http.Request) {
 	id, err := s.createStatement(req.AccountID, req.WindowStart, req.WindowEnd)
 	if err != nil {
 		http.Error(w, "invalid statement", http.StatusBadRequest)
+		return
+	}
+
+	if err := s.publishStatement(id); err != nil {
+		http.Error(w, "publish failed", http.StatusServiceUnavailable)
 		return
 	}
 

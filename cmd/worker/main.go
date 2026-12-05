@@ -9,6 +9,7 @@ import (
 	"relay/internal/adapters/mqtt"
 	"relay/internal/adapters/postgres"
 	"relay/internal/config"
+	"relay/internal/domain"
 )
 
 func main() {
@@ -41,11 +42,26 @@ func main() {
 			}
 		}(i)
 	}
+
 	if err := mqtt.Subscribe(client, jobs); err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
+
+	statements := make(chan mqtt.Delivery, 1)
+	go func() {
+		for delivery := range statements {
+			handleStatement(db, delivery)
+		}
+	}()
+
+	if err := mqtt.SubscribeStatements(client, statements); err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
 	slog.Info("worker subscribed", "client_id", mqtt.MqttWorkerClientId, "pool", cfg.WorkerPool)
+
 	select {}
 }
 
@@ -106,4 +122,35 @@ func handleDelivery(db *sql.DB, worker int, delivery mqtt.Delivery) {
 	}
 	delivery.Ack()
 	slog.Info("stored", "worker", worker, "account_id", event.AccountID, "event_id", event.EventID)
+}
+
+func handleStatement(db *sql.DB, delivery mqtt.Delivery) {
+	id, err := mqtt.DecodeStatement(delivery.Payload)
+	if err != nil {
+		slog.Error("statement", "err", err)
+		delivery.Ack()
+		return
+	}
+
+	statement, err := postgres.GetStatement(db, id)
+	if err != nil {
+		slog.Error("statement", "id", id, "err", err)
+		return
+	}
+	if statement.Status != "pending" {
+		delivery.Ack()
+		return
+	}
+
+	units, err := postgres.SumUnits(db, statement.AccountID, statement.WindowStart, statement.WindowEnd)
+	if err != nil {
+		slog.Error("statement", "id", id, "err", err)
+		return
+	}
+	if err := postgres.StoreStatementTotal(db, id, units, domain.Cents(units)); err != nil {
+		slog.Error("statement", "id", id, "err", err)
+		return
+	}
+	delivery.Ack()
+	slog.Info("statement totaled", "id", id, "units", units, "total_cents", domain.Cents(units))
 }

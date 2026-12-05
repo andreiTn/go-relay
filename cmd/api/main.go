@@ -102,6 +102,15 @@ func listenAndServe(
 		func(id string) (domain.Statement, error) {
 			return postgres.GetStatement(db, id)
 		},
+		func(id string) error {
+			return mqtt.PublishStatement(client, id)
+		},
+		func() (int, error) {
+			return postgres.CountStatements(db, "pending")
+		},
+		func() (int, error) {
+			return postgres.CountStatements(db, "ready")
+		},
 	)
 
 	err := http.ListenAndServe(cfg.ApiUrl, server.Handler())
