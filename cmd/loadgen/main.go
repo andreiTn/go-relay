@@ -99,8 +99,8 @@ func sendCount(count int) {
 		batch := make([]eventRequest, end-start)
 		for i := start; i < end; i++ {
 			batch[i-start] = eventRequest{
-				AccountID:  "alpha",
-				EventID:    fmt.Sprintf("load-%d", idBase+int64(i)),
+				AccountID:  "harbor-cafe",
+				EventID:    fmt.Sprintf("meter-harbor-1-burst-%d", idBase+int64(i)),
 				Units:      1,
 				OccurredAt: now,
 			}
