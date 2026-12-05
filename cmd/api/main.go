@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sync/atomic"
 
 	"relay/internal/adapters/mqtt"
 	"relay/internal/adapters/postgres"
@@ -14,6 +15,8 @@ import (
 
 	pahomqtt "github.com/eclipse/paho.mqtt.golang"
 )
+
+var accepted atomic.Int64
 
 func loadConfig() config.Config {
 	cfg, err := config.Load()
@@ -50,7 +53,12 @@ func listenAndServe(
 ) {
 	server := httpapi.NewServer(
 		func(event domain.Event) error {
-			return mqtt.Publish(client, event)
+			err := mqtt.Publish(client, event)
+			if err != nil {
+				return err
+			}
+			accepted.Add(1)
+			return nil
 		},
 		func() error {
 			if err := db.Ping(); err != nil {
@@ -65,6 +73,9 @@ func listenAndServe(
 		},
 		func() (int, error) {
 			return postgres.CountEvents(db)
+		},
+		func() int {
+			return int(accepted.Load())
 		},
 	)
 

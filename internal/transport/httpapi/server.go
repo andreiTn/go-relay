@@ -13,9 +13,10 @@ import (
 )
 
 type Server struct {
-	publish func(domain.Event) error
-	ready   func() error
-	stored  func() (int, error)
+	publish  func(domain.Event) error
+	ready    func() error
+	stored   func() (int, error)
+	accepted func() int
 }
 
 type statusWriter struct {
@@ -54,8 +55,14 @@ func NewServer(
 	publish func(domain.Event) error,
 	ready func() error,
 	stored func() (int, error),
+	accepted func() int,
 ) *Server {
-	return &Server{publish: publish, ready: ready, stored: stored}
+	return &Server{
+		publish:  publish,
+		ready:    ready,
+		stored:   stored,
+		accepted: accepted,
+	}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -123,5 +130,8 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(StatsResponse{EventsStored: n})
+	json.NewEncoder(w).Encode(StatsResponse{
+		EventsStored:   n,
+		EventsAccepted: s.accepted(),
+	})
 }
