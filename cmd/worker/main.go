@@ -8,6 +8,7 @@ import (
 
 	"relay/internal/adapters/mqtt"
 	"relay/internal/adapters/postgres"
+	"relay/internal/adapters/s3"
 	"relay/internal/config"
 	"relay/internal/domain"
 )
@@ -25,6 +26,13 @@ func main() {
 		os.Exit(1)
 	}
 	defer db.Close()
+
+	endpoint := os.Getenv("S3_ENDPOINT")
+	bucket := os.Getenv("S3_BUCKET")
+	if endpoint == "" || bucket == "" {
+		fmt.Println("missing S3_ENDPOINT or S3_BUCKET")
+		os.Exit(1)
+	}
 
 	client, err := mqtt.ConnectWorker(cfg.MqttUrl)
 	if err != nil {
@@ -51,7 +59,7 @@ func main() {
 	statements := make(chan mqtt.Delivery, 1)
 	go func() {
 		for delivery := range statements {
-			handleStatement(db, delivery)
+			handleStatement(db, endpoint, bucket, delivery)
 		}
 	}()
 
@@ -124,7 +132,7 @@ func handleDelivery(db *sql.DB, worker int, delivery mqtt.Delivery) {
 	slog.Info("stored", "worker", worker, "account_id", event.AccountID, "event_id", event.EventID)
 }
 
-func handleStatement(db *sql.DB, delivery mqtt.Delivery) {
+func handleStatement(db *sql.DB, endpoint string, bucket string, delivery mqtt.Delivery) {
 	id, err := mqtt.DecodeStatement(delivery.Payload)
 	if err != nil {
 		slog.Error("statement", "err", err)
@@ -137,6 +145,27 @@ func handleStatement(db *sql.DB, delivery mqtt.Delivery) {
 		slog.Error("statement", "id", id, "err", err)
 		return
 	}
+
+	there, err := s3.Exists(endpoint, bucket, id, os.Getenv("MINIO_ROOT_USER"), os.Getenv("MINIO_ROOT_PASSWORD"))
+	if err != nil {
+		slog.Error("statement", "id", id, "err", err)
+		return
+	}
+	if there {
+		slog.Info("pdf already stored", "key", id)
+	} else {
+		pdf, err := os.ReadFile("invoice.pdf")
+		if err != nil {
+			slog.Error("statement", "id", id, "err", err)
+			return
+		}
+		if err := s3.Put(endpoint, bucket, id, os.Getenv("MINIO_ROOT_USER"), os.Getenv("MINIO_ROOT_PASSWORD"), pdf); err != nil {
+			slog.Error("statement", "id", id, "err", err)
+			return
+		}
+		slog.Info("pdf put", "key", id)
+	}
+
 	if statement.Status != "pending" {
 		delivery.Ack()
 		return
