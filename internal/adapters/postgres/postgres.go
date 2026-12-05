@@ -48,3 +48,12 @@ func RecordFailure(db *sql.DB, accountID, eventID string) (int, error) {
 	}
 	return attempts, nil
 }
+
+func CountEvents(db *sql.DB) (int, error) {
+	var n int
+	err := db.QueryRow(`select count(*) from events`).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count events: %w", err)
+	}
+	return n, nil
+}

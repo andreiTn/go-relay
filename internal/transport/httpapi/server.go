@@ -15,6 +15,7 @@ import (
 type Server struct {
 	publish func(domain.Event) error
 	ready   func() error
+	stored  func() (int, error)
 }
 
 type statusWriter struct {
@@ -49,8 +50,12 @@ func logRequests(next http.Handler) http.Handler {
 	})
 }
 
-func NewServer(publish func(domain.Event) error, ready func() error) *Server {
-	return &Server{publish: publish, ready: ready}
+func NewServer(
+	publish func(domain.Event) error,
+	ready func() error,
+	stored func() (int, error),
+) *Server {
+	return &Server{publish: publish, ready: ready, stored: stored}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -58,6 +63,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /readyz", s.handleReady)
 	mux.HandleFunc("POST /v1/events", s.handleEvents)
+	mux.HandleFunc("GET /v1/stats", s.handleStats)
 
 	return logRequests(mux)
 }
@@ -108,4 +114,14 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
+	n, err := s.stored()
+	if err != nil {
+		http.Error(w, "stats failed", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(StatsResponse{EventsStored: n})
 }

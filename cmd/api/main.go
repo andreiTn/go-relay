@@ -63,6 +63,9 @@ func listenAndServe(
 
 			return nil
 		},
+		func() (int, error) {
+			return postgres.CountEvents(db)
+		},
 	)
 
 	err := http.ListenAndServe(cfg.ApiUrl, server.Handler())
