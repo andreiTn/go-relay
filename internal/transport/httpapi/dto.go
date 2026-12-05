@@ -18,3 +18,22 @@ type StatsResponse struct {
 	StatementsReady   int    `json:"statements_ready"`
 	LastError         string `json:"last_error"`
 }
+
+type StatementRequest struct {
+	AccountID   string    `json:"account_id"`
+	WindowStart time.Time `json:"window_start"`
+	WindowEnd   time.Time `json:"window_end"`
+}
+
+type StatementResponse struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+type StatementView struct {
+	ID         string `json:"id"`
+	AccountID  string `json:"account_id"`
+	Status     string `json:"status"`
+	Units      *int   `json:"units"`
+	TotalCents *int   `json:"total_cents"`
+}

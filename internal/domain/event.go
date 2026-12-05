@@ -12,3 +12,11 @@ type Event struct {
 	Units      int
 	OccurredAt time.Time
 }
+
+type Statement struct {
+	ID         string
+	AccountID  string
+	Status     string
+	Units      *int
+	TotalCents *int
+}

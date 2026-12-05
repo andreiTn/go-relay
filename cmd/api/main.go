@@ -1,11 +1,14 @@
 package main
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"os"
 	"sync/atomic"
+	"time"
 
 	"relay/internal/adapters/mqtt"
 	"relay/internal/adapters/postgres"
@@ -85,6 +88,19 @@ func listenAndServe(
 		},
 		func() (string, error) {
 			return postgres.LastError(db)
+		},
+		func(accountID string, start, end time.Time) (string, error) {
+			var b [16]byte
+			rand.Read(b[:])
+			id := hex.EncodeToString(b[:])
+			err := postgres.InsertStatement(db, id, accountID, start, end)
+			if err != nil {
+				return "", err
+			}
+			return id, nil
+		},
+		func(id string) (domain.Statement, error) {
+			return postgres.GetStatement(db, id)
 		},
 	)
 

@@ -8,19 +8,22 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"relay/internal/app"
 	"relay/internal/domain"
 )
 
 type Server struct {
-	publish    func(domain.Event) error
-	ready      func() error
-	stored     func() (int, error)
-	accepted   func() int
-	duplicates func() (int, error)
-	inFlight   func() (int, error)
-	lastError  func() (string, error)
+	publish         func(domain.Event) error
+	ready           func() error
+	stored          func() (int, error)
+	accepted        func() int
+	duplicates      func() (int, error)
+	inFlight        func() (int, error)
+	lastError       func() (string, error)
+	createStatement func(accountID string, start, end time.Time) (string, error)
+	getStatement    func(id string) (domain.Statement, error)
 }
 
 type statusWriter struct {
@@ -66,15 +69,19 @@ func NewServer(
 	duplicates func() (int, error),
 	inFlight func() (int, error),
 	lastError func() (string, error),
+	createStatement func(accountID string, start, end time.Time) (string, error),
+	getStatement func(id string) (domain.Statement, error),
 ) *Server {
 	return &Server{
-		publish:    publish,
-		ready:      ready,
-		stored:     stored,
-		accepted:   accepted,
-		duplicates: duplicates,
-		inFlight:   inFlight,
-		lastError:  lastError,
+		publish:         publish,
+		ready:           ready,
+		stored:          stored,
+		accepted:        accepted,
+		duplicates:      duplicates,
+		inFlight:        inFlight,
+		lastError:       lastError,
+		createStatement: createStatement,
+		getStatement:    getStatement,
 	}
 }
 
@@ -87,6 +94,9 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("POST /v1/events", s.handleEvents)
 	mux.HandleFunc("GET /v1/stats", s.handleStats)
+
+	mux.HandleFunc("POST /v1/statements", s.handleStatements)
+	mux.HandleFunc("GET /v1/statements/{id}", s.handleStatement)
 
 	return logRequests(mux)
 }
@@ -182,4 +192,42 @@ func (s *Server) handleDemo(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(b)
+}
+
+func (s *Server) handleStatements(w http.ResponseWriter, r *http.Request) {
+	var req StatementRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid statement", http.StatusBadRequest)
+		return
+	}
+	if req.AccountID == "" || req.WindowStart.IsZero() || !req.WindowEnd.After(req.WindowStart) {
+		http.Error(w, "invalid statement", http.StatusBadRequest)
+		return
+	}
+
+	id, err := s.createStatement(req.AccountID, req.WindowStart, req.WindowEnd)
+	if err != nil {
+		http.Error(w, "invalid statement", http.StatusBadRequest)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusAccepted)
+	json.NewEncoder(w).Encode(StatementResponse{ID: id, Status: "pending"})
+}
+
+func (s *Server) handleStatement(w http.ResponseWriter, r *http.Request) {
+	sment, err := s.getStatement(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(StatementView{
+		ID:         sment.ID,
+		AccountID:  sment.AccountID,
+		Status:     sment.Status,
+		Units:      sment.Units,
+		TotalCents: sment.TotalCents,
+	})
 }

@@ -3,6 +3,7 @@ package postgres
 import (
 	"database/sql"
 	"fmt"
+	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
@@ -122,4 +123,28 @@ func LastError(db *sql.DB) (string, error) {
 		return "", fmt.Errorf("last error: %w", err)
 	}
 	return message, nil
+}
+
+func InsertStatement(db *sql.DB, id, accountID string, start, end time.Time) error {
+	_, err := db.Exec(`
+		insert into statements (id, account_id, window_start, window_end, status)
+		values ($1, $2, $3, $4, 'pending')
+	`, id, accountID, start, end)
+	if err != nil {
+		return fmt.Errorf("insert statement: %w", err)
+	}
+	return nil
+}
+
+func GetStatement(db *sql.DB, id string) (domain.Statement, error) {
+	var s domain.Statement
+	err := db.QueryRow(`
+		select id, account_id, status, units, total_cents
+		from statements
+		where id = $1
+	`, id).Scan(&s.ID, &s.AccountID, &s.Status, &s.Units, &s.TotalCents)
+	if err != nil {
+		return domain.Statement{}, fmt.Errorf("get statement: %w", err)
+	}
+	return s, nil
 }
