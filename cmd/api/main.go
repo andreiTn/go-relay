@@ -77,6 +77,15 @@ func listenAndServe(
 		func() int {
 			return int(accepted.Load())
 		},
+		func() (int, error) {
+			return postgres.CountDuplicates(db)
+		},
+		func() (int, error) {
+			return postgres.CountInFlight(db)
+		},
+		func() (string, error) {
+			return postgres.LastError(db)
+		},
 	)
 
 	err := http.ListenAndServe(cfg.ApiUrl, server.Handler())

@@ -36,3 +36,8 @@ migrations
 ```
 Get-Content .\migrations\0001_accounts.sql | docker compose exec -T postgres psql -U <user> -d <db>
 ```
+
+psql
+```
+docker compose exec postgres psql -U relay -d relay -c "select name, value from counters;"
+```

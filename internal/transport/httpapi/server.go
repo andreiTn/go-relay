@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"crypto/rand"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -13,16 +14,22 @@ import (
 )
 
 type Server struct {
-	publish  func(domain.Event) error
-	ready    func() error
-	stored   func() (int, error)
-	accepted func() int
+	publish    func(domain.Event) error
+	ready      func() error
+	stored     func() (int, error)
+	accepted   func() int
+	duplicates func() (int, error)
+	inFlight   func() (int, error)
+	lastError  func() (string, error)
 }
 
 type statusWriter struct {
 	http.ResponseWriter
 	status int
 }
+
+//go:embed demo.html
+var demoPage embed.FS
 
 func (w *statusWriter) WriteHeader(code int) {
 	w.status = code
@@ -56,12 +63,18 @@ func NewServer(
 	ready func() error,
 	stored func() (int, error),
 	accepted func() int,
+	duplicates func() (int, error),
+	inFlight func() (int, error),
+	lastError func() (string, error),
 ) *Server {
 	return &Server{
-		publish:  publish,
-		ready:    ready,
-		stored:   stored,
-		accepted: accepted,
+		publish:    publish,
+		ready:      ready,
+		stored:     stored,
+		accepted:   accepted,
+		duplicates: duplicates,
+		inFlight:   inFlight,
+		lastError:  lastError,
 	}
 }
 
@@ -69,6 +82,9 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /readyz", s.handleReady)
+
+	mux.HandleFunc("GET /demo", s.handleDemo)
+
 	mux.HandleFunc("POST /v1/events", s.handleEvents)
 	mux.HandleFunc("GET /v1/stats", s.handleStats)
 
@@ -129,9 +145,41 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "stats failed", http.StatusServiceUnavailable)
 		return
 	}
+
+	inFlight, err := s.inFlight()
+	if err != nil {
+		http.Error(w, "stats failed", http.StatusServiceUnavailable)
+		return
+	}
+
+	lastError, err := s.lastError()
+	if err != nil {
+		http.Error(w, "stats failed", http.StatusServiceUnavailable)
+		return
+	}
+
+	duplicates, err := s.duplicates()
+	if err != nil {
+		http.Error(w, "stats failed", http.StatusServiceUnavailable)
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(StatsResponse{
 		EventsStored:   n,
 		EventsAccepted: s.accepted(),
+		Duplicates:     duplicates,
+		WorkerInFlight: inFlight,
+		LastError:      lastError,
 	})
+}
+
+func (s *Server) handleDemo(w http.ResponseWriter, r *http.Request) {
+	b, err := demoPage.ReadFile("demo.html")
+	if err != nil {
+		http.Error(w, "demo page missing", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(b)
 }

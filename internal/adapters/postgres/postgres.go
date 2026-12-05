@@ -22,16 +22,23 @@ func Open(cfg config.Config) (*sql.DB, error) {
 	return db, nil
 }
 
-func InsertEvent(db *sql.DB, event domain.Event) error {
-	_, err := db.Exec(`
+func InsertEvent(db *sql.DB, event domain.Event) (bool, error) {
+	res, err := db.Exec(`
 		insert into events (account_id, event_id, units, occurred_at)
 		values ($1, $2, $3, $4)
 		on conflict (account_id, event_id) do nothing
 	`, event.AccountID, event.EventID, event.Units, event.OccurredAt)
 	if err != nil {
-		return fmt.Errorf("insert event: %w", err)
+		return false, fmt.Errorf("insert event: %w", err)
 	}
-	return nil
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("insert event: %w", err)
+	}
+
+	// one = inserted / 0 = conflict
+	return n == 1, nil
 }
 
 func RecordFailure(db *sql.DB, accountID, eventID string) (int, error) {
@@ -56,4 +63,63 @@ func CountEvents(db *sql.DB) (int, error) {
 		return 0, fmt.Errorf("count events: %w", err)
 	}
 	return n, nil
+}
+
+func AddDuplicate(db *sql.DB) error {
+	_, err := db.Exec(`update counters set value = value + 1 where name = 'duplicates'`)
+	if err != nil {
+		return fmt.Errorf("add duplicate: %w", err)
+	}
+	return nil
+}
+
+func CountDuplicates(db *sql.DB) (int, error) {
+	var n int
+	err := db.QueryRow(`select value from counters where name = 'duplicates'`).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count duplicates: %w", err)
+	}
+	return n, nil
+}
+
+func AddInFlight(db *sql.DB) error {
+	_, err := db.Exec(`update counters set value = value + 1 where name = 'worker_in_flight'`)
+	if err != nil {
+		return fmt.Errorf("add in flight: %w", err)
+	}
+	return nil
+}
+
+func FinishInFlight(db *sql.DB) error {
+	_, err := db.Exec(`update counters set value = value - 1 where name = 'worker_in_flight'`)
+	if err != nil {
+		return fmt.Errorf("finish in flight: %w", err)
+	}
+	return nil
+}
+
+func CountInFlight(db *sql.DB) (int, error) {
+	var n int
+	err := db.QueryRow(`select value from counters where name = 'worker_in_flight'`).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count in flight: %w", err)
+	}
+	return n, nil
+}
+
+func SetLastError(db *sql.DB, message string) error {
+	_, err := db.Exec(`update status set last_error = $1 where id = 1`, message)
+	if err != nil {
+		return fmt.Errorf("set last error: %w", err)
+	}
+	return nil
+}
+
+func LastError(db *sql.DB) (string, error) {
+	var message string
+	err := db.QueryRow(`select last_error from status where id = 1`).Scan(&message)
+	if err != nil {
+		return "", fmt.Errorf("last error: %w", err)
+	}
+	return message, nil
 }
