@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 
+	gotenberg "relay/internal/adapters/gotemberg"
 	"relay/internal/adapters/mqtt"
 	"relay/internal/adapters/postgres"
 	"relay/internal/adapters/s3"
@@ -34,6 +35,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	gotembergURL := os.Getenv("GOTENBERG_URL")
+	if gotembergURL == "" {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
 	client, err := mqtt.ConnectWorker(cfg.MqttUrl)
 	if err != nil {
 		fmt.Println(err)
@@ -59,7 +66,7 @@ func main() {
 	statements := make(chan mqtt.Delivery, 1)
 	go func() {
 		for delivery := range statements {
-			handleStatement(db, endpoint, bucket, delivery)
+			handleStatement(db, endpoint, bucket, gotembergURL, delivery)
 		}
 	}()
 
@@ -132,7 +139,7 @@ func handleDelivery(db *sql.DB, worker int, delivery mqtt.Delivery) {
 	slog.Info("stored", "worker", worker, "account_id", event.AccountID, "event_id", event.EventID)
 }
 
-func handleStatement(db *sql.DB, endpoint string, bucket string, delivery mqtt.Delivery) {
+func handleStatement(db *sql.DB, endpoint string, bucket string, gotenbergURL string, delivery mqtt.Delivery) {
 	id, err := mqtt.DecodeStatement(delivery.Payload)
 	if err != nil {
 		slog.Error("statement", "err", err)
@@ -141,6 +148,16 @@ func handleStatement(db *sql.DB, endpoint string, bucket string, delivery mqtt.D
 	}
 
 	statement, err := postgres.GetStatement(db, id)
+	if err != nil {
+		slog.Error("statement", "id", id, "err", err)
+		return
+	}
+	if statement.Status != "pending" {
+		delivery.Ack()
+		return
+	}
+
+	units, err := postgres.SumUnits(db, statement.AccountID, statement.WindowStart, statement.WindowEnd)
 	if err != nil {
 		slog.Error("statement", "id", id, "err", err)
 		return
@@ -154,7 +171,8 @@ func handleStatement(db *sql.DB, endpoint string, bucket string, delivery mqtt.D
 	if there {
 		slog.Info("pdf already stored", "key", id)
 	} else {
-		pdf, err := os.ReadFile("invoice.pdf")
+		html := fmt.Sprintf("<!DOCTYPE html><html><body><h1>%s</h1><p>%d units, %d cents.</p></body></html>", statement.AccountID, units, domain.Cents(units))
+		pdf, err := gotenberg.PDF(gotenbergURL, []byte(html))
 		if err != nil {
 			slog.Error("statement", "id", id, "err", err)
 			return
@@ -166,16 +184,6 @@ func handleStatement(db *sql.DB, endpoint string, bucket string, delivery mqtt.D
 		slog.Info("pdf put", "key", id)
 	}
 
-	if statement.Status != "pending" {
-		delivery.Ack()
-		return
-	}
-
-	units, err := postgres.SumUnits(db, statement.AccountID, statement.WindowStart, statement.WindowEnd)
-	if err != nil {
-		slog.Error("statement", "id", id, "err", err)
-		return
-	}
 	if err := postgres.StoreStatementTotal(db, id, units, domain.Cents(units)); err != nil {
 		slog.Error("statement", "id", id, "err", err)
 		return
