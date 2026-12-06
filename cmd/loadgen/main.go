@@ -18,11 +18,11 @@ type startRequest struct {
 	Count int `json:"count"`
 }
 
-type eventRequest struct {
-	AccountID  string    `json:"account_id"`
-	EventID    string    `json:"event_id"`
-	Units      int       `json:"units"`
-	OccurredAt time.Time `json:"occurred_at"`
+type meterReadingRequest struct {
+	AccountID      string    `json:"account_id"`
+	MeterReadingID string    `json:"meter_reading_id"`
+	Units          int       `json:"units"`
+	OccurredAt     time.Time `json:"occurred_at"`
 }
 
 var (
@@ -96,13 +96,13 @@ func sendCount(count int) {
 			return
 		}
 		end := min(start+batchSize, count)
-		batch := make([]eventRequest, end-start)
+		batch := make([]meterReadingRequest, end-start)
 		for i := start; i < end; i++ {
-			batch[i-start] = eventRequest{
-				AccountID:  "harbor-cafe",
-				EventID:    fmt.Sprintf("meter-harbor-1-burst-%d", idBase+int64(i)),
-				Units:      1,
-				OccurredAt: now,
+			batch[i-start] = meterReadingRequest{
+				AccountID:      "harbor-cafe",
+				MeterReadingID: fmt.Sprintf("meter-harbor-1-burst-%d", idBase+int64(i)),
+				Units:          1,
+				OccurredAt:     now,
 			}
 		}
 		if !postBatch(batch) {
@@ -112,14 +112,14 @@ func sendCount(count int) {
 	}
 }
 
-func postBatch(batch []eventRequest) bool {
+func postBatch(batch []meterReadingRequest) bool {
 	body, err := json.Marshal(batch)
 	if err != nil {
 		fmt.Println(err)
 		return false
 	}
 	resp, err := http.Post(
-		"http://localhost:8080/v1/events",
+		"http://localhost:8080/v1/meter-readings",
 		"application/json",
 		bytes.NewReader(body),
 	)

@@ -58,7 +58,7 @@ func main() {
 		}(i)
 	}
 
-	if err := mqtt.Subscribe(client, jobs); err != nil {
+	if err := mqtt.SubscribeMeterReadings(client, jobs); err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
@@ -82,61 +82,61 @@ func main() {
 
 func handleDelivery(db *sql.DB, worker int, delivery mqtt.Delivery) {
 	if err := postgres.AddInFlight(db); err != nil {
-		slog.Error("event", "worker", worker, "err", err)
+		slog.Error("meter reading", "worker", worker, "err", err)
 		return
 	}
 	defer func() {
 		if err := postgres.FinishInFlight(db); err != nil {
-			slog.Error("event", "worker", worker, "err", err)
+			slog.Error("meter reading", "worker", worker, "err", err)
 		}
 	}()
 
-	event, err := mqtt.Decode(delivery.Payload)
+	meterReading, err := mqtt.DecodeMeterReading(delivery.Payload)
 	if err != nil {
-		slog.Error("event", "worker", worker, "err", err)
+		slog.Error("meter reading", "worker", worker, "err", err)
 		if setErr := postgres.SetLastError(db, err.Error()); setErr != nil {
-			slog.Error("event", "worker", worker, "err", setErr)
+			slog.Error("meter reading", "worker", worker, "err", setErr)
 			return
 		}
 		delivery.Ack()
 		return
 	}
 
-	inserted, err := postgres.InsertEvent(db, event)
+	inserted, err := postgres.InsertMeterReading(db, meterReading)
 	if err != nil {
-		attempts, recErr := postgres.RecordFailure(db, event.AccountID, event.EventID)
+		attempts, recErr := postgres.RecordFailure(db, meterReading.AccountID, meterReading.MeterReadingID)
 		if recErr != nil {
-			slog.Error("event", "worker", worker, "err", recErr)
+			slog.Error("meter reading", "worker", worker, "err", recErr)
 			return
 		}
 
-		slog.Error("event failed", "worker", worker, "account_id", event.AccountID, "event_id", event.EventID, "attempts", attempts)
+		slog.Error("meter reading failed", "worker", worker, "account_id", meterReading.AccountID, "meter_reading_id", meterReading.MeterReadingID, "attempts", attempts)
 		if setErr := postgres.SetLastError(db, err.Error()); setErr != nil {
-			slog.Error("event", "worker", worker, "err", setErr)
+			slog.Error("meter reading", "worker", worker, "err", setErr)
 			return
 		}
 		if attempts >= 5 {
 			delivery.Ack()
-			slog.Info("event dropped", "account_id", event.AccountID, "event_id", event.EventID, "attempts", attempts)
+			slog.Info("meter reading dropped", "account_id", meterReading.AccountID, "meter_reading_id", meterReading.MeterReadingID, "attempts", attempts)
 		}
 		return
 	}
 
 	if !inserted {
 		if err := postgres.AddDuplicate(db); err != nil {
-			slog.Error("event", "worker", worker, "err", err)
+			slog.Error("meter reading", "worker", worker, "err", err)
 			if setErr := postgres.SetLastError(db, err.Error()); setErr != nil {
-				slog.Error("event", "worker", worker, "err", setErr)
+				slog.Error("meter reading", "worker", worker, "err", setErr)
 			}
 			return
 		}
 	}
 	if err := postgres.SetLastError(db, ""); err != nil {
-		slog.Error("event", "worker", worker, "err", err)
+		slog.Error("meter reading", "worker", worker, "err", err)
 		return
 	}
 	delivery.Ack()
-	slog.Info("stored", "worker", worker, "account_id", event.AccountID, "event_id", event.EventID)
+	slog.Info("stored", "worker", worker, "account_id", meterReading.AccountID, "meter_reading_id", meterReading.MeterReadingID)
 }
 
 func handleStatement(db *sql.DB, endpoint string, bucket string, gotenbergURL string, delivery mqtt.Delivery) {

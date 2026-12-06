@@ -8,21 +8,19 @@ import (
 
 var ErrInvalid = errors.New("invalid batch")
 
-func Accept(events []domain.Event, publish func(domain.Event) error) error {
-	if len(events) == 0 {
+func Accept(meterReadings []domain.MeterReading, publish func(domain.MeterReading) error) error {
+	if len(meterReadings) == 0 {
 		return ErrInvalid
 	}
 
-	// validata the events
-	for _, event := range events {
-		if event.AccountID == "" || event.EventID == "" || event.Units < 1 || event.OccurredAt.IsZero() {
+	for _, meterReading := range meterReadings {
+		if meterReading.AccountID == "" || meterReading.MeterReadingID == "" || meterReading.Units < 1 || meterReading.OccurredAt.IsZero() {
 			return ErrInvalid
 		}
 	}
 
-	// publish each event
-	for _, event := range events {
-		if err := publish(event); err != nil {
+	for _, meterReading := range meterReadings {
+		if err := publish(meterReading); err != nil {
 			return err
 		}
 	}

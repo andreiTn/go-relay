@@ -1,10 +1,10 @@
 [
-  {"account_id":"harbor-cafe","event_id":"meter-harbor-1-1042","units":2,"occurred_at":"2026-12-03T09:00:00Z"},
-  {"account_id":"harbor-cafe","event_id":"meter-harbor-1-1043","units":1,"occurred_at":"2026-12-03T09:05:00Z"},
-  {"account_id":"harbor-cafe","event_id":"meter-harbor-1-1044","units":4,"occurred_at":"2026-12-03T09:10:00Z"},
-  {"account_id":"ridge-clinic","event_id":"meter-ridge-1-880","units":3,"occurred_at":"2026-12-03T09:15:00Z"},
-  {"account_id":"ridge-clinic","event_id":"meter-ridge-1-881","units":1,"occurred_at":"2026-12-03T09:20:00Z"},
-  {"account_id":"north-depot","event_id":"meter-north-1-50","units":5,"occurred_at":"2026-12-03T09:25:00Z"},
-  {"account_id":"north-depot","event_id":"meter-north-1-51","units":2,"occurred_at":"2026-12-03T09:30:00Z"},
-  {"account_id":"north-depot","event_id":"meter-north-1-52","units":1,"occurred_at":"2026-12-03T09:35:00Z"}
+  {"account_id":"harbor-cafe","meter_reading_id":"meter-harbor-1-1042","units":2,"occurred_at":"2026-12-03T09:00:00Z"},
+  {"account_id":"harbor-cafe","meter_reading_id":"meter-harbor-1-1043","units":1,"occurred_at":"2026-12-03T09:05:00Z"},
+  {"account_id":"harbor-cafe","meter_reading_id":"meter-harbor-1-1044","units":4,"occurred_at":"2026-12-03T09:10:00Z"},
+  {"account_id":"ridge-clinic","meter_reading_id":"meter-ridge-1-880","units":3,"occurred_at":"2026-12-03T09:15:00Z"},
+  {"account_id":"ridge-clinic","meter_reading_id":"meter-ridge-1-881","units":1,"occurred_at":"2026-12-03T09:20:00Z"},
+  {"account_id":"north-depot","meter_reading_id":"meter-north-1-50","units":5,"occurred_at":"2026-12-03T09:25:00Z"},
+  {"account_id":"north-depot","meter_reading_id":"meter-north-1-51","units":2,"occurred_at":"2026-12-03T09:30:00Z"},
+  {"account_id":"north-depot","meter_reading_id":"meter-north-1-52","units":1,"occurred_at":"2026-12-03T09:35:00Z"}
 ]

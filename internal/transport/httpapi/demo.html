@@ -175,8 +175,8 @@
       <button id="stop" class="stop" type="button">Stop</button>
     </div>
     <ul class="ledger">
-      <li><span class="name">Accepted</span><span class="num" id="events_accepted">0</span></li>
-      <li><span class="name">Stored</span><span class="num" id="events_stored">0</span></li>
+      <li><span class="name">Accepted</span><span class="num" id="meter_readings_accepted">0</span></li>
+      <li><span class="name">Stored</span><span class="num" id="meter_readings_stored">0</span></li>
       <li><span class="name">Duplicates</span><span class="num" id="duplicates">0</span></li>
       <li><span class="name">In flight</span><span class="num" id="worker_in_flight">0</span></li>
       <li><span class="name">Statements pending</span><span class="num" id="statements_pending">0</span></li>
@@ -200,18 +200,18 @@
       if (previous) {
         const seconds = (now - previous.at) / 1000
         if (seconds > 0) {
-          acceptedPerSec = (stats.events_accepted - previous.accepted) / seconds
-          storedPerSec = (stats.events_stored - previous.stored) / seconds
+          acceptedPerSec = (stats.meter_readings_accepted - previous.accepted) / seconds
+          storedPerSec = (stats.meter_readings_stored - previous.stored) / seconds
         }
       }
       previous = {
         at: now,
-        accepted: stats.events_accepted,
-        stored: stats.events_stored
+        accepted: stats.meter_readings_accepted,
+        stored: stats.meter_readings_stored
       }
       for (const key of [
-        "events_accepted",
-        "events_stored",
+        "meter_readings_accepted",
+        "meter_readings_stored",
         "duplicates",
         "worker_in_flight",
         "statements_pending",

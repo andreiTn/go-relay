@@ -9,11 +9,11 @@ import (
 	pahomqtt "github.com/eclipse/paho.mqtt.golang"
 )
 
-type eventMessage struct {
-	AccountID  string    `json:"account_id"`
-	EventID    string    `json:"event_id"`
-	Units      int       `json:"units"`
-	OccurredAt time.Time `json:"occurred_at"`
+type meterReadingMessage struct {
+	AccountID      string    `json:"account_id"`
+	MeterReadingID string    `json:"meter_reading_id"`
+	Units          int       `json:"units"`
+	OccurredAt     time.Time `json:"occurred_at"`
 }
 
 type Delivery struct {
@@ -22,11 +22,11 @@ type Delivery struct {
 }
 
 const (
-	mqttConnTimeout     = 5 * time.Second
-	MqttApiClientId     = "relay-api"
-	MqttWorkerClientId  = "relay-worker"
-	MqttEventsTopic     = "relay/events"
-	MqttStatementsTopic = "relay/statements"
+	mqttConnTimeout        = 5 * time.Second
+	MqttApiClientId        = "relay-api"
+	MqttWorkerClientId     = "relay-worker"
+	MqttMeterReadingsTopic = "relay/meter-readings"
+	MqttStatementsTopic    = "relay/statements"
 )
 
 func (d Delivery) Ack() { d.ack() }
@@ -51,18 +51,18 @@ func Connect(brokerUrl string) (pahomqtt.Client, error) {
 	return client, nil
 }
 
-func Publish(client pahomqtt.Client, event domain.Event) error {
-	body, err := json.Marshal(eventMessage{
-		AccountID:  event.AccountID,
-		EventID:    event.EventID,
-		Units:      event.Units,
-		OccurredAt: event.OccurredAt,
+func PublishMeterReading(client pahomqtt.Client, meterReading domain.MeterReading) error {
+	body, err := json.Marshal(meterReadingMessage{
+		AccountID:      meterReading.AccountID,
+		MeterReadingID: meterReading.MeterReadingID,
+		Units:          meterReading.Units,
+		OccurredAt:     meterReading.OccurredAt,
 	})
 	if err != nil {
 		return err
 	}
 
-	token := client.Publish(MqttEventsTopic, 1, false, body)
+	token := client.Publish(MqttMeterReadingsTopic, 1, false, body)
 	if !token.WaitTimeout(mqttConnTimeout) {
 		return fmt.Errorf("mqtt publish timeout")
 	}
@@ -112,8 +112,8 @@ func ConnectWorker(brokerURL string) (pahomqtt.Client, error) {
 	return client, nil
 }
 
-func Subscribe(client pahomqtt.Client, jobs chan<- Delivery) error {
-	token := client.Subscribe(MqttEventsTopic, 1, func(_ pahomqtt.Client, msg pahomqtt.Message) {
+func SubscribeMeterReadings(client pahomqtt.Client, jobs chan<- Delivery) error {
+	token := client.Subscribe(MqttMeterReadingsTopic, 1, func(_ pahomqtt.Client, msg pahomqtt.Message) {
 		jobs <- Delivery{Payload: msg.Payload(), ack: msg.Ack}
 	})
 
@@ -152,16 +152,16 @@ func DecodeStatement(payload []byte) (string, error) {
 	return body.ID, nil
 }
 
-func Decode(payload []byte) (domain.Event, error) {
-	var body eventMessage
+func DecodeMeterReading(payload []byte) (domain.MeterReading, error) {
+	var body meterReadingMessage
 	if err := json.Unmarshal(payload, &body); err != nil {
-		return domain.Event{}, err
+		return domain.MeterReading{}, err
 	}
-	return domain.Event{
-		AccountID:  body.AccountID,
-		EventID:    body.EventID,
-		Units:      body.Units,
-		OccurredAt: body.OccurredAt,
+	return domain.MeterReading{
+		AccountID:      body.AccountID,
+		MeterReadingID: body.MeterReadingID,
+		Units:          body.Units,
+		OccurredAt:     body.OccurredAt,
 	}, nil
 
 }

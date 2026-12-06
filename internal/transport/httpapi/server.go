@@ -14,19 +14,28 @@ import (
 	"relay/internal/domain"
 )
 
+// Store is what the handlers read and write. postgres.Store satisfies it.
+type Store interface {
+	CountMeterReadings() (int, error)
+	CountDuplicates() (int, error)
+	CountInFlight() (int, error)
+	LastError() (string, error)
+	CountStatements(status string) (int, error)
+	CreateStatement(accountID string, start, end time.Time) (string, error)
+	GetStatement(id string) (domain.Statement, error)
+}
+
+// Publisher sends work to the broker. Readiness and the accepted counter stay outside it.
+type Publisher interface {
+	PublishMeterReading(domain.MeterReading) error
+	PublishStatement(id string) error
+}
+
 type Server struct {
-	publish           func(domain.Event) error
-	ready             func() error
-	stored            func() (int, error)
-	accepted          func() int
-	duplicates        func() (int, error)
-	inFlight          func() (int, error)
-	lastError         func() (string, error)
-	createStatement   func(accountID string, start, end time.Time) (string, error)
-	getStatement      func(id string) (domain.Statement, error)
-	publishStatement  func(id string) error
-	statementsPending func() (int, error)
-	statementsReady   func() (int, error)
+	store    Store
+	publish  Publisher
+	ready    func() error
+	accepted func() int
 }
 
 type statusWriter struct {
@@ -64,33 +73,12 @@ func logRequests(next http.Handler) http.Handler {
 	})
 }
 
-func NewServer(
-	publish func(domain.Event) error,
-	ready func() error,
-	stored func() (int, error),
-	accepted func() int,
-	duplicates func() (int, error),
-	inFlight func() (int, error),
-	lastError func() (string, error),
-	createStatement func(accountID string, start, end time.Time) (string, error),
-	getStatement func(id string) (domain.Statement, error),
-	publishStatement func(id string) error,
-	statementsPending func() (int, error),
-	statementsReady func() (int, error),
-) *Server {
+func NewServer(store Store, publish Publisher, ready func() error, accepted func() int) *Server {
 	return &Server{
-		publish:           publish,
-		ready:             ready,
-		stored:            stored,
-		accepted:          accepted,
-		duplicates:        duplicates,
-		inFlight:          inFlight,
-		lastError:         lastError,
-		createStatement:   createStatement,
-		getStatement:      getStatement,
-		publishStatement:  publishStatement,
-		statementsPending: statementsPending,
-		statementsReady:   statementsReady,
+		store:    store,
+		publish:  publish,
+		ready:    ready,
+		accepted: accepted,
 	}
 }
 
@@ -101,7 +89,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /demo", s.handleDemo)
 
-	mux.HandleFunc("POST /v1/events", s.handleEvents)
+	mux.HandleFunc("POST /v1/meter-readings", s.handleMeterReadings)
 	mux.HandleFunc("GET /v1/stats", s.handleStats)
 
 	mux.HandleFunc("POST /v1/statements", s.handleStatements)
@@ -123,28 +111,28 @@ func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
-	var batch []EventRequest
+func (s *Server) handleMeterReadings(w http.ResponseWriter, r *http.Request) {
+	var batch []MeterReadingRequest
 	err := json.NewDecoder(r.Body).Decode(&batch)
 	if err != nil || len(batch) == 0 {
 		http.Error(w, "invalid batch", http.StatusBadRequest)
 		return
 	}
-	events := make([]domain.Event, 0, len(batch))
+	meterReadings := make([]domain.MeterReading, 0, len(batch))
 	for _, item := range batch {
-		if item.AccountID == "" || item.EventID == "" || item.Units < 1 || item.OccurredAt.IsZero() {
+		if item.AccountID == "" || item.MeterReadingID == "" || item.Units < 1 || item.OccurredAt.IsZero() {
 			http.Error(w, "invalid request", http.StatusBadRequest)
 			return
 		}
-		events = append(events, domain.Event{
-			AccountID:  item.AccountID,
-			EventID:    item.EventID,
-			Units:      item.Units,
-			OccurredAt: item.OccurredAt,
+		meterReadings = append(meterReadings, domain.MeterReading{
+			AccountID:      item.AccountID,
+			MeterReadingID: item.MeterReadingID,
+			Units:          item.Units,
+			OccurredAt:     item.OccurredAt,
 		})
 	}
 
-	err = app.Accept(events, s.publish)
+	err = app.Accept(meterReadings, s.publish.PublishMeterReading)
 	if errors.Is(err, app.ErrInvalid) {
 		http.Error(w, "invalid batch", http.StatusBadRequest)
 		return
@@ -159,37 +147,37 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
-	n, err := s.stored()
+	n, err := s.store.CountMeterReadings()
 	if err != nil {
 		http.Error(w, "stats failed", http.StatusServiceUnavailable)
 		return
 	}
 
-	inFlight, err := s.inFlight()
+	inFlight, err := s.store.CountInFlight()
 	if err != nil {
 		http.Error(w, "stats failed", http.StatusServiceUnavailable)
 		return
 	}
 
-	lastError, err := s.lastError()
+	lastError, err := s.store.LastError()
 	if err != nil {
 		http.Error(w, "stats failed", http.StatusServiceUnavailable)
 		return
 	}
 
-	duplicates, err := s.duplicates()
+	duplicates, err := s.store.CountDuplicates()
 	if err != nil {
 		http.Error(w, "stats failed", http.StatusServiceUnavailable)
 		return
 	}
 
-	pending, err := s.statementsPending()
+	pending, err := s.store.CountStatements("pending")
 	if err != nil {
 		http.Error(w, "stats failed", http.StatusServiceUnavailable)
 		return
 	}
 
-	readyCount, err := s.statementsReady()
+	readyCount, err := s.store.CountStatements("ready")
 	if err != nil {
 		http.Error(w, "stats failed", http.StatusServiceUnavailable)
 		return
@@ -197,13 +185,13 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(StatsResponse{
-		EventsStored:      n,
-		EventsAccepted:    s.accepted(),
-		Duplicates:        duplicates,
-		WorkerInFlight:    inFlight,
-		LastError:         lastError,
-		StatementsPending: pending,
-		StatementsReady:   readyCount,
+		MeterReadingsStored:   n,
+		MeterReadingsAccepted: s.accepted(),
+		Duplicates:            duplicates,
+		WorkerInFlight:        inFlight,
+		LastError:             lastError,
+		StatementsPending:     pending,
+		StatementsReady:       readyCount,
 	})
 }
 
@@ -228,13 +216,13 @@ func (s *Server) handleStatements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, err := s.createStatement(req.AccountID, req.WindowStart, req.WindowEnd)
+	id, err := s.store.CreateStatement(req.AccountID, req.WindowStart, req.WindowEnd)
 	if err != nil {
 		http.Error(w, "invalid statement", http.StatusBadRequest)
 		return
 	}
 
-	if err := s.publishStatement(id); err != nil {
+	if err := s.publish.PublishStatement(id); err != nil {
 		http.Error(w, "publish failed", http.StatusServiceUnavailable)
 		return
 	}
@@ -245,7 +233,7 @@ func (s *Server) handleStatements(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStatement(w http.ResponseWriter, r *http.Request) {
-	sment, err := s.getStatement(r.PathValue("id"))
+	sment, err := s.store.GetStatement(r.PathValue("id"))
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)
 		return

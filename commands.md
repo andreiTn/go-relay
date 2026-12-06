@@ -8,22 +8,22 @@ Get-Content .env | ForEach-Object {
  }
 ```
 
-test events
+test meter readings
 
 ```
-curl.exe -s -w "\n%{http_code}" -X POST http://localhost:8080/v1/events -H "Content-Type: application/json" --data-binary "@good.json"
+curl.exe -s -w "\n%{http_code}" -X POST http://localhost:8080/v1/meter-readings -H "Content-Type: application/json" --data-binary "@good.json"
 ```
 
 publish
 
 ```
-docker compose exec mqtt mosquitto_sub -h localhost -t relay/events -v
+docker compose exec mqtt mosquitto_sub -h localhost -t relay/meter-readings -v
 ```
 
 
 subscribe
 ```
-docker compose exec mqtt mosquitto_pub -h localhost -t relay/events -q 1 -m "a message"
+docker compose exec mqtt mosquitto_pub -h localhost -t relay/meter-readings -q 1 -m "a message"
 ```
 
 debug

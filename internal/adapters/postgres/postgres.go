@@ -23,45 +23,45 @@ func Open(cfg config.Config) (*sql.DB, error) {
 	return db, nil
 }
 
-func InsertEvent(db *sql.DB, event domain.Event) (bool, error) {
+func InsertMeterReading(db *sql.DB, meterReading domain.MeterReading) (bool, error) {
 	res, err := db.Exec(`
-		insert into events (account_id, event_id, units, occurred_at)
+		insert into meter_readings (account_id, meter_reading_id, units, occurred_at)
 		values ($1, $2, $3, $4)
-		on conflict (account_id, event_id) do nothing
-	`, event.AccountID, event.EventID, event.Units, event.OccurredAt)
+		on conflict (account_id, meter_reading_id) do nothing
+	`, meterReading.AccountID, meterReading.MeterReadingID, meterReading.Units, meterReading.OccurredAt)
 	if err != nil {
-		return false, fmt.Errorf("insert event: %w", err)
+		return false, fmt.Errorf("insert meter reading: %w", err)
 	}
 
 	n, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("insert event: %w", err)
+		return false, fmt.Errorf("insert meter reading: %w", err)
 	}
 
 	// one = inserted / 0 = conflict
 	return n == 1, nil
 }
 
-func RecordFailure(db *sql.DB, accountID, eventID string) (int, error) {
+func RecordFailure(db *sql.DB, accountID, meterReadingID string) (int, error) {
 	var attempts int
 	err := db.QueryRow(`
-		insert into event_failures (account_id, event_id, attempts)
+		insert into meter_reading_failures (account_id, meter_reading_id, attempts)
 		values ($1, $2, 1)
-		on conflict (account_id, event_id)
-		do update set attempts = event_failures.attempts + 1
+		on conflict (account_id, meter_reading_id)
+		do update set attempts = meter_reading_failures.attempts + 1
 		returning attempts
-	`, accountID, eventID).Scan(&attempts)
+	`, accountID, meterReadingID).Scan(&attempts)
 	if err != nil {
 		return 0, fmt.Errorf("record failure: %w", err)
 	}
 	return attempts, nil
 }
 
-func CountEvents(db *sql.DB) (int, error) {
+func CountMeterReadings(db *sql.DB) (int, error) {
 	var n int
-	err := db.QueryRow(`select count(*) from events`).Scan(&n)
+	err := db.QueryRow(`select count(*) from meter_readings`).Scan(&n)
 	if err != nil {
-		return 0, fmt.Errorf("count events: %w", err)
+		return 0, fmt.Errorf("count meter readings: %w", err)
 	}
 	return n, nil
 }
@@ -153,7 +153,7 @@ func SumUnits(db *sql.DB, accountID string, start, end time.Time) (int, error) {
 	var n int
 	err := db.QueryRow(`
 		select coalesce(sum(units), 0)
-		from events
+		from meter_readings
 		where account_id = $1
 		  and occurred_at >= $2
 		  and occurred_at < $3

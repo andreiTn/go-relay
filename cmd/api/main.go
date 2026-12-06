@@ -1,14 +1,11 @@
 package main
 
 import (
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"fmt"
 	"net/http"
 	"os"
 	"sync/atomic"
-	"time"
 
 	"relay/internal/adapters/mqtt"
 	"relay/internal/adapters/postgres"
@@ -55,61 +52,19 @@ func listenAndServe(
 	client pahomqtt.Client,
 ) {
 	server := httpapi.NewServer(
-		func(event domain.Event) error {
-			err := mqtt.Publish(client, event)
-			if err != nil {
-				return err
-			}
-			accepted.Add(1)
-			return nil
-		},
+		postgres.NewStore(db),
+		mqttPublisher{client: client},
 		func() error {
 			if err := db.Ping(); err != nil {
 				return fmt.Errorf("postgress %w", err)
 			}
-			open := client.IsConnectionOpen()
-			if !open {
+			if !client.IsConnectionOpen() {
 				return fmt.Errorf("mqtt disconnected")
 			}
-
 			return nil
-		},
-		func() (int, error) {
-			return postgres.CountEvents(db)
 		},
 		func() int {
 			return int(accepted.Load())
-		},
-		func() (int, error) {
-			return postgres.CountDuplicates(db)
-		},
-		func() (int, error) {
-			return postgres.CountInFlight(db)
-		},
-		func() (string, error) {
-			return postgres.LastError(db)
-		},
-		func(accountID string, start, end time.Time) (string, error) {
-			var b [16]byte
-			rand.Read(b[:])
-			id := hex.EncodeToString(b[:])
-			err := postgres.InsertStatement(db, id, accountID, start, end)
-			if err != nil {
-				return "", err
-			}
-			return id, nil
-		},
-		func(id string) (domain.Statement, error) {
-			return postgres.GetStatement(db, id)
-		},
-		func(id string) error {
-			return mqtt.PublishStatement(client, id)
-		},
-		func() (int, error) {
-			return postgres.CountStatements(db, "pending")
-		},
-		func() (int, error) {
-			return postgres.CountStatements(db, "ready")
 		},
 	)
 
@@ -117,6 +72,22 @@ func listenAndServe(
 	if err != nil {
 		fmt.Println(err)
 	}
+}
+
+type mqttPublisher struct {
+	client pahomqtt.Client
+}
+
+func (p mqttPublisher) PublishMeterReading(meterReading domain.MeterReading) error {
+	if err := mqtt.PublishMeterReading(p.client, meterReading); err != nil {
+		return err
+	}
+	accepted.Add(1)
+	return nil
+}
+
+func (p mqttPublisher) PublishStatement(id string) error {
+	return mqtt.PublishStatement(p.client, id)
 }
 
 func main() {
