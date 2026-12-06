@@ -16,7 +16,7 @@ type meterReadingMessage struct {
 	OccurredAt     time.Time `json:"occurred_at"`
 }
 
-type Delivery struct {
+type Message struct {
 	Payload []byte
 	ack     func()
 }
@@ -29,7 +29,7 @@ const (
 	MqttStatementsTopic    = "relay/statements"
 )
 
-func (d Delivery) Ack() { d.ack() }
+func (m Message) Ack() { m.ack() }
 
 func Connect(brokerUrl string) (pahomqtt.Client, error) {
 	opts := pahomqtt.NewClientOptions()
@@ -112,9 +112,9 @@ func ConnectWorker(brokerURL string) (pahomqtt.Client, error) {
 	return client, nil
 }
 
-func SubscribeMeterReadings(client pahomqtt.Client, jobs chan<- Delivery) error {
+func SubscribeMeterReadings(client pahomqtt.Client, jobs chan<- Message) error {
 	token := client.Subscribe(MqttMeterReadingsTopic, 1, func(_ pahomqtt.Client, msg pahomqtt.Message) {
-		jobs <- Delivery{Payload: msg.Payload(), ack: msg.Ack}
+		jobs <- Message{Payload: msg.Payload(), ack: msg.Ack}
 	})
 
 	if !token.WaitTimeout(mqttConnTimeout) {
@@ -126,9 +126,9 @@ func SubscribeMeterReadings(client pahomqtt.Client, jobs chan<- Delivery) error 
 	return nil
 }
 
-func SubscribeStatements(client pahomqtt.Client, jobs chan<- Delivery) error {
+func SubscribeStatements(client pahomqtt.Client, jobs chan<- Message) error {
 	token := client.Subscribe(MqttStatementsTopic, 1, func(_ pahomqtt.Client, msg pahomqtt.Message) {
-		jobs <- Delivery{Payload: msg.Payload(), ack: msg.Ack}
+		jobs <- Message{Payload: msg.Payload(), ack: msg.Ack}
 	})
 	if !token.WaitTimeout(mqttConnTimeout) {
 		return fmt.Errorf("mqtt subscribe timeout")

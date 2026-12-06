@@ -114,16 +114,12 @@ func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleMeterReadings(w http.ResponseWriter, r *http.Request) {
 	var batch []MeterReadingRequest
 	err := json.NewDecoder(r.Body).Decode(&batch)
-	if err != nil || len(batch) == 0 {
+	if err != nil {
 		http.Error(w, "invalid batch", http.StatusBadRequest)
 		return
 	}
 	meterReadings := make([]domain.MeterReading, 0, len(batch))
 	for _, item := range batch {
-		if item.AccountID == "" || item.MeterReadingID == "" || item.Units < 1 || item.OccurredAt.IsZero() {
-			http.Error(w, "invalid request", http.StatusBadRequest)
-			return
-		}
 		meterReadings = append(meterReadings, domain.MeterReading{
 			AccountID:      item.AccountID,
 			MeterReadingID: item.MeterReadingID,

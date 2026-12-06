@@ -49,11 +49,11 @@ func main() {
 	defer client.Disconnect(250)
 
 	// batch insert
-	jobs := make(chan mqtt.Delivery, cfg.WorkerPool)
+	jobs := make(chan mqtt.Message, cfg.WorkerPool)
 	for i := 0; i < cfg.WorkerPool; i++ {
 		go func(worker int) {
-			for delivery := range jobs {
-				handleDelivery(db, worker, delivery)
+			for message := range jobs {
+				handleMeterReading(db, worker, message)
 			}
 		}(i)
 	}
@@ -63,10 +63,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	statements := make(chan mqtt.Delivery, 1)
+	statements := make(chan mqtt.Message, 1)
 	go func() {
-		for delivery := range statements {
-			handleStatement(db, endpoint, bucket, gotembergURL, delivery)
+		for message := range statements {
+			handleStatement(db, endpoint, bucket, gotembergURL, message)
 		}
 	}()
 
@@ -80,7 +80,7 @@ func main() {
 	select {}
 }
 
-func handleDelivery(db *sql.DB, worker int, delivery mqtt.Delivery) {
+func handleMeterReading(db *sql.DB, worker int, message mqtt.Message) {
 	if err := postgres.AddInFlight(db); err != nil {
 		slog.Error("meter reading", "worker", worker, "err", err)
 		return
@@ -91,14 +91,14 @@ func handleDelivery(db *sql.DB, worker int, delivery mqtt.Delivery) {
 		}
 	}()
 
-	meterReading, err := mqtt.DecodeMeterReading(delivery.Payload)
+	meterReading, err := mqtt.DecodeMeterReading(message.Payload)
 	if err != nil {
 		slog.Error("meter reading", "worker", worker, "err", err)
 		if setErr := postgres.SetLastError(db, err.Error()); setErr != nil {
 			slog.Error("meter reading", "worker", worker, "err", setErr)
 			return
 		}
-		delivery.Ack()
+		message.Ack()
 		return
 	}
 
@@ -116,7 +116,7 @@ func handleDelivery(db *sql.DB, worker int, delivery mqtt.Delivery) {
 			return
 		}
 		if attempts >= 5 {
-			delivery.Ack()
+			message.Ack()
 			slog.Info("meter reading dropped", "account_id", meterReading.AccountID, "meter_reading_id", meterReading.MeterReadingID, "attempts", attempts)
 		}
 		return
@@ -135,15 +135,15 @@ func handleDelivery(db *sql.DB, worker int, delivery mqtt.Delivery) {
 		slog.Error("meter reading", "worker", worker, "err", err)
 		return
 	}
-	delivery.Ack()
+	message.Ack()
 	slog.Info("stored", "worker", worker, "account_id", meterReading.AccountID, "meter_reading_id", meterReading.MeterReadingID)
 }
 
-func handleStatement(db *sql.DB, endpoint string, bucket string, gotenbergURL string, delivery mqtt.Delivery) {
-	id, err := mqtt.DecodeStatement(delivery.Payload)
+func handleStatement(db *sql.DB, endpoint string, bucket string, gotenbergURL string, message mqtt.Message) {
+	id, err := mqtt.DecodeStatement(message.Payload)
 	if err != nil {
 		slog.Error("statement", "err", err)
-		delivery.Ack()
+		message.Ack()
 		return
 	}
 
@@ -153,7 +153,7 @@ func handleStatement(db *sql.DB, endpoint string, bucket string, gotenbergURL st
 		return
 	}
 	if statement.Status != "pending" {
-		delivery.Ack()
+		message.Ack()
 		return
 	}
 
@@ -188,6 +188,6 @@ func handleStatement(db *sql.DB, endpoint string, bucket string, gotenbergURL st
 		slog.Error("statement", "id", id, "err", err)
 		return
 	}
-	delivery.Ack()
+	message.Ack()
 	slog.Info("statement totaled", "id", id, "units", units, "total_cents", domain.Cents(units))
 }
