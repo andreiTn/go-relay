@@ -1,5 +1,0 @@
-[
-    {"account_id":"harbor-cafe","meter_reading_id":"meter-harbor-1-1100","units":2,"occurred_at":"2026-12-04T15:00:00Z"},
-    {"account_id":"ridge-clinic","meter_reading_id":"meter-ridge-1-900","units":3,"occurred_at":"2026-12-04T15:05:00Z"},
-    {"account_id":"north-depot","meter_reading_id":"meter-north-1-60","units":1,"occurred_at":"2026-12-04T15:10:00Z"}
-  ]

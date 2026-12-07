@@ -177,8 +177,19 @@ func handleStatement(db *sql.DB, cfg config.Config, message mqtt.Message) {
 	if there {
 		slog.Info("pdf already stored", "key", id)
 	} else {
-		html := fmt.Sprintf("<!DOCTYPE html><html><body><h1>%s</h1><p>%d units, %d cents.</p></body></html>", statement.AccountID, units, domain.Cents(units))
-		pdf, err := gotenberg.PDF(os.Getenv("GOTENBERG_URL"), []byte(html))
+		html, err := gotenberg.RenderInvoice(
+			statement.AccountID,
+			id,
+			statement.WindowStart,
+			statement.WindowEnd,
+			units,
+			domain.Cents(units),
+		)
+		if err != nil {
+			slog.Error("statement", "id", id, "err", err)
+			return
+		}
+		pdf, err := gotenberg.PDF(os.Getenv("GOTENBERG_URL"), html)
 		if err != nil {
 			slog.Error("statement", "id", id, "err", err)
 			return

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Statement {{.StatementID}}</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 16mm;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      color: #1a2330;
+      background: #fff;
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      font-size: 11pt;
+      line-height: 1.45;
+    }
+
+    .sheet {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-bottom: 1.1rem;
+      border-bottom: 3px solid #1e3a32;
+    }
+
+    .brand {
+      margin: 0;
+      color: #1e3a32;
+      font-size: 1.85rem;
+      font-weight: 650;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .doc-label {
+      margin: 0;
+      color: #5a6573;
+      font-size: 0.8rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      text-align: right;
+    }
+
+    .doc-title {
+      margin: 0.2rem 0 0;
+      font-size: 1.35rem;
+      font-weight: 600;
+      text-align: right;
+    }
+
+    .meta {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      margin: 1.75rem 0 2rem;
+    }
+
+    .meta h2 {
+      margin: 0 0 0.45rem;
+      color: #5a6573;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .meta p {
+      margin: 0.15rem 0;
+    }
+
+    .account-name {
+      font-size: 1.2rem;
+      font-weight: 600;
+    }
+
+    .muted {
+      color: #5a6573;
+      font-size: 0.92rem;
+    }
+
+    .mono {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 0.88rem;
+      word-break: break-all;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    thead th {
+      padding: 0.55rem 0.4rem;
+      border-bottom: 2px solid #1a2330;
+      color: #5a6573;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      text-align: left;
+    }
+
+    thead th.num,
+    tbody td.num,
+    tfoot td.num {
+      text-align: right;
+    }
+
+    tbody td {
+      padding: 0.85rem 0.4rem;
+      border-bottom: 1px solid #d7dde5;
+      vertical-align: top;
+    }
+
+    tfoot td {
+      padding: 1rem 0.4rem 0.35rem;
+      font-weight: 600;
+    }
+
+    .total-row td {
+      border-top: 2px solid #1a2330;
+      border-bottom: none;
+      font-size: 1.05rem;
+    }
+
+    .total-money {
+      color: #1e3a32;
+      font-size: 1.25rem;
+    }
+
+    .note {
+      margin: 2.25rem 0 0;
+      padding-top: 0.85rem;
+      border-top: 1px solid #d7dde5;
+      color: #5a6573;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <header>
+      <p class="brand">{{.Brand}}</p>
+      <div>
+        <p class="doc-label">Customer statement</p>
+        <p class="doc-title">Usage bill</p>
+      </div>
+    </header>
+
+    <section class="meta">
+      <div>
+        <h2>Bill to</h2>
+        <p class="account-name">{{.AccountName}}</p>
+        <p class="muted mono">{{.AccountID}}</p>
+      </div>
+      <div>
+        <h2>Details</h2>
+        <p><span class="muted">Statement</span> <span class="mono">{{.StatementID}}</span></p>
+        <p><span class="muted">Period</span> {{.WindowStart}} → {{.WindowEnd}}</p>
+        <p><span class="muted">Rate</span> {{.RateCents}} cents per unit</p>
+      </div>
+    </section>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Description</th>
+          <th class="num">Units</th>
+          <th class="num">Rate</th>
+          <th class="num">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            Metered usage
+            <div class="muted">Sum of stored readings in the period</div>
+          </td>
+          <td class="num">{{.Units}}</td>
+          <td class="num">{{.RateCents}}¢</td>
+          <td class="num">{{.TotalCents}}¢</td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr class="total-row">
+          <td colspan="3">Total due</td>
+          <td class="num total-money">{{.TotalMoney}}</td>
+        </tr>
+        <tr>
+          <td colspan="3"></td>
+          <td class="num muted">{{.TotalCents}} cents</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <p class="note">
+      This bill closes the period above. Readings stored after the statement is ready do not change this total.
+    </p>
+  </div>
+</body>
+</html>

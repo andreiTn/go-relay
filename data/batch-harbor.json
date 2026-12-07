@@ -1,0 +1,5 @@
+[
+  {"account_id":"harbor-cafe","meter_reading_id":"demo-harbor-bill-1","units":4,"occurred_at":"2026-12-02T09:00:00Z"},
+  {"account_id":"harbor-cafe","meter_reading_id":"demo-harbor-bill-2","units":2,"occurred_at":"2026-12-02T14:00:00Z"},
+  {"account_id":"harbor-cafe","meter_reading_id":"demo-harbor-bill-3","units":4,"occurred_at":"2026-12-03T11:00:00Z"}
+]
