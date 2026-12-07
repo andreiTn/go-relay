@@ -26,11 +26,11 @@ flowchart LR
 | | Piece | Role |
 | --- | --- | --- |
 | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/go/go-original.svg" alt="Go" width="28" height="28"> | **Go** | API, worker, loadgen |
-| | **Eclipse Mosquitto** | QoS 1 buffer while the worker is down |
+| `MQTT` | **Eclipse Mosquitto** | QoS 1 buffer while the worker is down |
 | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/postgresql/postgresql-original.svg" alt="Postgres" width="28" height="28"> | **Postgres 17** | Readings, statements, counters |
-| | **Gotenberg** | HTML → PDF |
-| | **Silo** | Private S3-compatible PDF store |
-| | **Mailpit** | Catches the statement email |
+| `PDF` | **Gotenberg** | HTML → PDF |
+| `S3` | **Silo** | Private S3-compatible PDF store |
+| `SMTP` | **Mailpit** | Catches the statement email |
 | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/prometheus/prometheus-original.svg" alt="Prometheus" width="28" height="28"> | **Prometheus** | Scrapes `/metrics` |
 | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/grafana/grafana-original.svg" alt="Grafana" width="28" height="28"> | **Grafana** | Live boards for the same numbers |
 | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/docker/docker-original.svg" alt="Docker" width="28" height="28"> | **Docker Compose** | One laptop deployment |
