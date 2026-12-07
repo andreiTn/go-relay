@@ -101,6 +101,11 @@ func main() {
 	db := connectToDb(cfg)
 	defer db.Close()
 
+	if err := s3.EnsureBucket(cfg.S3Endpoint, cfg.S3Bucket, cfg.MinioRootUser, cfg.MinioRootPassword); err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
 	client := connectToMqtt(cfg)
 	defer client.Disconnect(250)
 

@@ -10,8 +10,39 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
+
+// EnsureBucket creates the bucket when Silo/MinIO is empty after a volume wipe.
+func EnsureBucket(endpoint, bucket, accessKey, secret string) error {
+	client := createClient(endpoint, accessKey, secret)
+
+	_, err := client.HeadBucket(context.Background(), &s3.HeadBucketInput{
+		Bucket: aws.String(bucket),
+	})
+	if err == nil {
+		return nil
+	}
+
+	var respErr *smithyhttp.ResponseError
+	if !errors.As(err, &respErr) || respErr.HTTPStatusCode() != 404 {
+		return fmt.Errorf("s3 head bucket: %w", err)
+	}
+
+	_, err = client.CreateBucket(context.Background(), &s3.CreateBucketInput{
+		Bucket: aws.String(bucket),
+	})
+	if err != nil {
+		var owned *types.BucketAlreadyOwnedByYou
+		var exists *types.BucketAlreadyExists
+		if errors.As(err, &owned) || errors.As(err, &exists) {
+			return nil
+		}
+		return fmt.Errorf("s3 create bucket: %w", err)
+	}
+	return nil
+}
 
 func createClient(endpoint, accessKey, secret string) *s3.Client {
 	return s3.New(s3.Options{

@@ -29,16 +29,17 @@ func main() {
 	}
 	defer db.Close()
 
-	endpoint := os.Getenv("S3_ENDPOINT")
-	bucket := os.Getenv("S3_BUCKET")
-	if endpoint == "" || bucket == "" {
-		fmt.Println("missing S3_ENDPOINT or S3_BUCKET")
+	endpoint := cfg.S3Endpoint
+	bucket := cfg.S3Bucket
+	if err := s3.EnsureBucket(endpoint, bucket, cfg.MinioRootUser, cfg.MinioRootPassword); err != nil {
+		fmt.Println(err)
 		os.Exit(1)
 	}
+	slog.Info("s3 bucket ready", "bucket", bucket)
 
 	gotembergURL := os.Getenv("GOTENBERG_URL")
 	if gotembergURL == "" {
-		fmt.Println(err)
+		fmt.Println("missing GOTENBERG_URL")
 		os.Exit(1)
 	}
 
