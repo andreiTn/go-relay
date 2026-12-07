@@ -7,6 +7,7 @@ import (
 	"os"
 
 	gotenberg "relay/internal/adapters/gotemberg"
+	"relay/internal/adapters/mailpit"
 	"relay/internal/adapters/mqtt"
 	"relay/internal/adapters/postgres"
 	"relay/internal/adapters/s3"
@@ -66,7 +67,7 @@ func main() {
 	statements := make(chan mqtt.Message, 1)
 	go func() {
 		for message := range statements {
-			handleStatement(db, endpoint, bucket, gotembergURL, message)
+			handleStatement(db, cfg, message)
 		}
 	}()
 
@@ -104,6 +105,8 @@ func handleMeterReading(db *sql.DB, worker int, message mqtt.Message) {
 
 	inserted, err := postgres.InsertMeterReading(db, meterReading)
 	if err != nil {
+		// attempts is how many times this reading failed to insert.
+		// at 5 it is acked and not retried.
 		attempts, recErr := postgres.RecordFailure(db, meterReading.AccountID, meterReading.MeterReadingID)
 		if recErr != nil {
 			slog.Error("meter reading", "worker", worker, "err", recErr)
@@ -128,18 +131,18 @@ func handleMeterReading(db *sql.DB, worker int, message mqtt.Message) {
 			if setErr := postgres.SetLastError(db, err.Error()); setErr != nil {
 				slog.Error("meter reading", "worker", worker, "err", setErr)
 			}
+			message.Ack()
 			return
 		}
 	}
 	if err := postgres.SetLastError(db, ""); err != nil {
 		slog.Error("meter reading", "worker", worker, "err", err)
-		return
 	}
 	message.Ack()
 	slog.Info("stored", "worker", worker, "account_id", meterReading.AccountID, "meter_reading_id", meterReading.MeterReadingID)
 }
 
-func handleStatement(db *sql.DB, endpoint string, bucket string, gotenbergURL string, message mqtt.Message) {
+func handleStatement(db *sql.DB, cfg config.Config, message mqtt.Message) {
 	id, err := mqtt.DecodeStatement(message.Payload)
 	if err != nil {
 		slog.Error("statement", "err", err)
@@ -163,6 +166,9 @@ func handleStatement(db *sql.DB, endpoint string, bucket string, gotenbergURL st
 		return
 	}
 
+	endpoint := cfg.S3Endpoint
+	bucket := cfg.S3Bucket
+
 	there, err := s3.Exists(endpoint, bucket, id, os.Getenv("MINIO_ROOT_USER"), os.Getenv("MINIO_ROOT_PASSWORD"))
 	if err != nil {
 		slog.Error("statement", "id", id, "err", err)
@@ -172,7 +178,7 @@ func handleStatement(db *sql.DB, endpoint string, bucket string, gotenbergURL st
 		slog.Info("pdf already stored", "key", id)
 	} else {
 		html := fmt.Sprintf("<!DOCTYPE html><html><body><h1>%s</h1><p>%d units, %d cents.</p></body></html>", statement.AccountID, units, domain.Cents(units))
-		pdf, err := gotenberg.PDF(gotenbergURL, []byte(html))
+		pdf, err := gotenberg.PDF(os.Getenv("GOTENBERG_URL"), []byte(html))
 		if err != nil {
 			slog.Error("statement", "id", id, "err", err)
 			return
@@ -183,6 +189,14 @@ func handleStatement(db *sql.DB, endpoint string, bucket string, gotenbergURL st
 		}
 		slog.Info("pdf put", "key", id)
 	}
+
+	link := cfg.PublicAPIURL + "/v1/statements/" + id + "/download?token=" + cfg.DemoToken
+	body := "Your statement is ready\r\n" + link + "\r\n"
+	if err := mailpit.Send(cfg.SMTPAddr, cfg.MailFrom, cfg.MailTo, "Statement "+id, body); err != nil {
+		slog.Error("statement", "id", id, "err", err)
+		return
+	}
+	slog.Info("statement emailed", "id", id)
 
 	if err := postgres.StoreStatementTotal(db, id, units, domain.Cents(units)); err != nil {
 		slog.Error("statement", "id", id, "err", err)

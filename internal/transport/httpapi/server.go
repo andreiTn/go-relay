@@ -32,10 +32,12 @@ type Publisher interface {
 }
 
 type Server struct {
-	store    Store
-	publish  Publisher
-	ready    func() error
-	accepted func() int
+	store     Store
+	publish   Publisher
+	ready     func() error
+	accepted  func() int
+	sign      func(key string) (string, error)
+	demoToken string
 }
 
 type statusWriter struct {
@@ -73,12 +75,21 @@ func logRequests(next http.Handler) http.Handler {
 	})
 }
 
-func NewServer(store Store, publish Publisher, ready func() error, accepted func() int) *Server {
+func NewServer(
+	store Store,
+	publish Publisher,
+	ready func() error,
+	accepted func() int,
+	sign func(key string) (string, error),
+	demoToken string,
+) *Server {
 	return &Server{
-		store:    store,
-		publish:  publish,
-		ready:    ready,
-		accepted: accepted,
+		store:     store,
+		publish:   publish,
+		ready:     ready,
+		accepted:  accepted,
+		sign:      sign,
+		demoToken: demoToken,
 	}
 }
 
@@ -94,6 +105,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("POST /v1/statements", s.handleStatements)
 	mux.HandleFunc("GET /v1/statements/{id}", s.handleStatement)
+	mux.HandleFunc("GET /v1/statements/{id}/download", s.handleDownload)
 
 	return logRequests(mux)
 }
@@ -242,4 +254,32 @@ func (s *Server) handleStatement(w http.ResponseWriter, r *http.Request) {
 		Units:      sment.Units,
 		TotalCents: sment.TotalCents,
 	})
+}
+
+func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("token") != s.demoToken {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+
+	statement, err := s.store.GetStatement(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+
+	if statement.Status != "ready" {
+		http.Error(w, "not ready", http.StatusConflict)
+		return
+	}
+
+	url, err := s.sign(statement.ID)
+	if err != nil {
+		http.Error(w, "sign failed", http.StatusServiceUnavailable)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(url + "\n"))
 }

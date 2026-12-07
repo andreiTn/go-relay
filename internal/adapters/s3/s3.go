@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -19,6 +20,20 @@ func createClient(endpoint, accessKey, secret string) *s3.Client {
 		Credentials:  credentials.NewStaticCredentialsProvider(accessKey, secret, ""),
 		UsePathStyle: true,
 	})
+}
+
+func Presign(endpoint, bucket, key, accessKey, secret string) (string, error) {
+	presigner := s3.NewPresignClient(createClient(endpoint, accessKey, secret))
+
+	// 60 seconds so a copied link dies quickly.
+	out, err := presigner.PresignGetObject(context.Background(), &s3.GetObjectInput{
+		Bucket: aws.String(bucket),
+		Key:    aws.String(key),
+	}, s3.WithPresignExpires(60*time.Second))
+	if err != nil {
+		return "", fmt.Errorf("s3 presign: %w", err)
+	}
+	return out.URL, nil
 }
 
 func Put(endpoint, bucket, key, accessKey, secret string, body []byte) error {

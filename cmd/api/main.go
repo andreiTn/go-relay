@@ -9,6 +9,7 @@ import (
 
 	"relay/internal/adapters/mqtt"
 	"relay/internal/adapters/postgres"
+	"relay/internal/adapters/s3"
 	"relay/internal/config"
 	"relay/internal/domain"
 	"relay/internal/transport/httpapi"
@@ -66,6 +67,10 @@ func listenAndServe(
 		func() int {
 			return int(accepted.Load())
 		},
+		func(key string) (string, error) {
+			return s3.Presign(cfg.S3PublicEndpoint, cfg.S3Bucket, key, cfg.MinioRootUser, cfg.MinioRootPassword)
+		},
+		cfg.DemoToken,
 	)
 
 	err := http.ListenAndServe(cfg.ApiUrl, server.Handler())
