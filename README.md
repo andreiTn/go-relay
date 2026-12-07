@@ -1,5 +1,7 @@
 # Relay
 
+[![ci](https://github.com/andreiTn/go-relay/actions/workflows/ci.yml/badge.svg)](https://github.com/andreiTn/go-relay/actions/workflows/ci.yml)
+
 **Accept the burst. Answer now. Bill later.**
 
 Relay takes a flood of meter readings over HTTP, parks them on MQTT, and lets a worker store each reading once. When you ask for a statement, it totals one account in SQL, renders a PDF, drops it in a private bucket, and mails a short-lived download link.
