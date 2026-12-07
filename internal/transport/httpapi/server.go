@@ -12,6 +12,8 @@ import (
 
 	"relay/internal/app"
 	"relay/internal/domain"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // Store is what the handlers read and write. postgres.Store satisfies it.
@@ -83,6 +85,8 @@ func NewServer(
 	sign func(key string) (string, error),
 	demoToken string,
 ) *Server {
+	registerMetrics(store, accepted)
+
 	return &Server{
 		store:     store,
 		publish:   publish,
@@ -106,6 +110,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/statements", s.handleStatements)
 	mux.HandleFunc("GET /v1/statements/{id}", s.handleStatement)
 	mux.HandleFunc("GET /v1/statements/{id}/download", s.handleDownload)
+
+	mux.Handle("GET /metrics", promhttp.Handler())
 
 	return logRequests(mux)
 }
