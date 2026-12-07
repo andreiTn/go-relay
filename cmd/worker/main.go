@@ -156,64 +156,82 @@ func handleStatement(db *sql.DB, cfg config.Config, message mqtt.Message) {
 		slog.Error("statement", "id", id, "err", err)
 		return
 	}
-	if statement.Status != "pending" {
+	if statement.Status == "ready" && statement.Emailed {
 		message.Ack()
 		return
 	}
 
-	units, err := postgres.SumUnits(db, statement.AccountID, statement.WindowStart, statement.WindowEnd)
-	if err != nil {
-		slog.Error("statement", "id", id, "err", err)
-		return
-	}
-
-	endpoint := cfg.S3Endpoint
-	bucket := cfg.S3Bucket
-
-	there, err := s3.Exists(endpoint, bucket, id, os.Getenv("MINIO_ROOT_USER"), os.Getenv("MINIO_ROOT_PASSWORD"))
-	if err != nil {
-		slog.Error("statement", "id", id, "err", err)
-		return
-	}
-	if there {
-		slog.Info("pdf already stored", "key", id)
-	} else {
-		html, err := gotenberg.RenderInvoice(
-			statement.AccountID,
-			id,
-			statement.WindowStart,
-			statement.WindowEnd,
-			units,
-			domain.Cents(units),
-		)
+	needTotal := statement.Status == "pending"
+	var units int
+	if needTotal {
+		units, err = postgres.SumUnits(db, statement.AccountID, statement.WindowStart, statement.WindowEnd)
 		if err != nil {
 			slog.Error("statement", "id", id, "err", err)
 			return
 		}
-		pdf, err := gotenberg.PDF(os.Getenv("GOTENBERG_URL"), html)
+
+		endpoint := cfg.S3Endpoint
+		bucket := cfg.S3Bucket
+
+		there, err := s3.Exists(endpoint, bucket, id, os.Getenv("MINIO_ROOT_USER"), os.Getenv("MINIO_ROOT_PASSWORD"))
 		if err != nil {
 			slog.Error("statement", "id", id, "err", err)
 			return
 		}
-		if err := s3.Put(endpoint, bucket, id, os.Getenv("MINIO_ROOT_USER"), os.Getenv("MINIO_ROOT_PASSWORD"), pdf); err != nil {
+		if there {
+			slog.Info("pdf already stored", "key", id)
+		} else {
+			html, err := gotenberg.RenderInvoice(
+				statement.AccountID,
+				id,
+				statement.WindowStart,
+				statement.WindowEnd,
+				units,
+				domain.Cents(units),
+			)
+			if err != nil {
+				slog.Error("statement", "id", id, "err", err)
+				return
+			}
+			pdf, err := gotenberg.PDF(os.Getenv("GOTENBERG_URL"), html)
+			if err != nil {
+				slog.Error("statement", "id", id, "err", err)
+				return
+			}
+			if err := s3.Put(endpoint, bucket, id, os.Getenv("MINIO_ROOT_USER"), os.Getenv("MINIO_ROOT_PASSWORD"), pdf); err != nil {
+				slog.Error("statement", "id", id, "err", err)
+				return
+			}
+			slog.Info("pdf put", "key", id)
+		}
+	}
+
+	if !statement.Emailed {
+		claimed, err := postgres.ClaimStatementEmailed(db, id)
+		if err != nil {
 			slog.Error("statement", "id", id, "err", err)
 			return
 		}
-		slog.Info("pdf put", "key", id)
+		if claimed {
+			link := cfg.PublicAPIURL + "/v1/statements/" + id + "/download?token=" + cfg.DemoToken
+			body := "Your statement is ready\r\n" + link + "\r\n"
+			if err := mailpit.Send(cfg.SMTPAddr, cfg.MailFrom, cfg.MailTo, "Statement "+id, body); err != nil {
+				if clearErr := postgres.ClearStatementEmailed(db, id); clearErr != nil {
+					slog.Error("statement", "id", id, "err", clearErr)
+				}
+				slog.Error("statement", "id", id, "err", err)
+				return
+			}
+			slog.Info("statement emailed", "id", id)
+		}
 	}
 
-	link := cfg.PublicAPIURL + "/v1/statements/" + id + "/download?token=" + cfg.DemoToken
-	body := "Your statement is ready\r\n" + link + "\r\n"
-	if err := mailpit.Send(cfg.SMTPAddr, cfg.MailFrom, cfg.MailTo, "Statement "+id, body); err != nil {
-		slog.Error("statement", "id", id, "err", err)
-		return
-	}
-	slog.Info("statement emailed", "id", id)
-
-	if err := postgres.StoreStatementTotal(db, id, units, domain.Cents(units)); err != nil {
-		slog.Error("statement", "id", id, "err", err)
-		return
+	if needTotal {
+		if err := postgres.StoreStatementTotal(db, id, units, domain.Cents(units)); err != nil {
+			slog.Error("statement", "id", id, "err", err)
+			return
+		}
+		slog.Info("statement totaled", "id", id, "units", units, "total_cents", domain.Cents(units))
 	}
 	message.Ack()
-	slog.Info("statement totaled", "id", id, "units", units, "total_cents", domain.Cents(units))
 }

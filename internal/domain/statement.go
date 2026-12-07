@@ -10,4 +10,5 @@ type Statement struct {
 	Status      string
 	Units       *int
 	TotalCents  *int
+	Emailed     bool
 }

@@ -139,14 +139,46 @@ func InsertStatement(db *sql.DB, id, accountID string, start, end time.Time) err
 func GetStatement(db *sql.DB, id string) (domain.Statement, error) {
 	var s domain.Statement
 	err := db.QueryRow(`
-		select id, account_id, window_start, window_end, status, units, total_cents
+		select id, account_id, window_start, window_end, status, units, total_cents, emailed
 		from statements
 		where id = $1
-	`, id).Scan(&s.ID, &s.AccountID, &s.WindowStart, &s.WindowEnd, &s.Status, &s.Units, &s.TotalCents)
+	`, id).Scan(&s.ID, &s.AccountID, &s.WindowStart, &s.WindowEnd, &s.Status, &s.Units, &s.TotalCents, &s.Emailed)
 	if err != nil {
 		return domain.Statement{}, fmt.Errorf("get statement: %w", err)
 	}
 	return s, nil
+}
+
+// ClaimStatementEmailed sets emailed=true only when it was false.
+// The worker claims before SMTP so a redelivery does not send twice.
+func ClaimStatementEmailed(db *sql.DB, id string) (bool, error) {
+	var claimedID string
+	err := db.QueryRow(`
+		update statements
+		set emailed = true
+		where id = $1 and emailed = false
+		returning id
+	`, id).Scan(&claimedID)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("claim statement emailed: %w", err)
+	}
+	return true, nil
+}
+
+// ClearStatementEmailed undoes a claim when SMTP fails so a later delivery can try again.
+func ClearStatementEmailed(db *sql.DB, id string) error {
+	_, err := db.Exec(`
+		update statements
+		set emailed = false
+		where id = $1
+	`, id)
+	if err != nil {
+		return fmt.Errorf("clear statement emailed: %w", err)
+	}
+	return nil
 }
 
 func SumUnits(db *sql.DB, accountID string, start, end time.Time) (int, error) {
