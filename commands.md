@@ -48,9 +48,20 @@ psql
 docker compose exec postgres psql -U $env:POSTGRES_USER -d $env:POSTGRES_DB -c "select name, value from counters;"
 ```
 
-rls proof (as relay_current_account)
+rls proof — individual (local .env password `relay`)
 ```
-Get-Content .\data\rls-proof.sql |
-  docker compose exec -T -e PGPASSWORD=$env:RELAY_CURRENT_ACCOUNT_PASSWORD postgres `
-    psql -U relay_current_account -d $env:POSTGRES_DB
+docker compose exec -T -e PGPASSWORD=relay postgres psql -U relay_current_account -d relay -c "select account_id, meter_reading_id, units from meter_readings order by account_id, meter_reading_id;"
+
+docker compose exec -T -e PGPASSWORD=relay postgres psql -U relay_current_account -d relay -c "select set_config('app.current_account', 'harbor-cafe', false); select account_id, meter_reading_id, units from meter_readings order by meter_reading_id;"
+
+docker compose exec -T -e PGPASSWORD=relay postgres psql -U relay_current_account -d relay -c "select set_config('app.current_account', 'ridge-clinic', false); select account_id, meter_reading_id, units from meter_readings order by meter_reading_id;"
+
+docker compose exec -T -e PGPASSWORD=relay postgres psql -U relay_current_account -d relay -c "select set_config('app.current_account', 'ridge-clinic', false); select id, account_id, status from statements order by id;"
+
+docker compose exec -T -e PGPASSWORD=relay postgres psql -U relay_all_accounts -d relay -c "select account_id, meter_reading_id, units from meter_readings order by account_id, meter_reading_id;"
+```
+
+rls proof — full script
+```
+Get-Content .\data\rls-proof.sql | docker compose exec -T -e PGPASSWORD=relay postgres psql -U relay_current_account -d relay
 ```

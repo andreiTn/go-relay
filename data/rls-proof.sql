@@ -1,9 +1,8 @@
--- Prove account isolation as relay_current_account (no BYPASSRLS).
--- Run after migrations and role passwords are set, with some readings stored:
+-- Full RLS proof as relay_current_account (no BYPASSRLS).
+-- Prefer the individual paste commands in demo/demo-commands.md.
 --
 --   Get-Content .\data\rls-proof.sql |
---     docker compose exec -T -e PGPASSWORD=$env:RELAY_CURRENT_ACCOUNT_PASSWORD postgres `
---       psql -U relay_current_account -d $env:POSTGRES_DB
+--     docker compose exec -T -e PGPASSWORD=relay postgres psql -U relay_current_account -d relay
 
 \echo '--- no account set: should be empty ---'
 select account_id, meter_reading_id, units from meter_readings order by account_id, meter_reading_id;

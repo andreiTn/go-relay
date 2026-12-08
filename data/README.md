@@ -16,4 +16,4 @@ Price: **units × 5** cents.
 
 Clean slate before a timed demo so these numbers stay true.
 
-`rls-proof.sql` is not an HTTP fixture — run it as `relay_current_account` after readings exist to show each `app.current_account` only sees its own rows.
+`rls-proof.sql` is not an HTTP fixture. Pasteable one-liners (and the full script) are under **RLS proof** in `demo/demo-commands.md`.
