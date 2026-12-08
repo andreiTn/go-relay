@@ -28,8 +28,8 @@ func loadConfig() config.Config {
 	return cfg
 }
 
-func connectToDb(cfg config.Config) *sql.DB {
-	db, err := postgres.Open(cfg)
+func connectToDb(url string) *sql.DB {
+	db, err := postgres.Open(url)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
@@ -49,15 +49,19 @@ func connectToMqtt(cfg config.Config) pahomqtt.Client {
 
 func listenAndServe(
 	cfg config.Config,
-	db *sql.DB,
+	allAccounts *sql.DB,
+	currentAccount *sql.DB,
 	client pahomqtt.Client,
 ) {
 	server := httpapi.NewServer(
-		postgres.NewStore(db),
+		postgres.NewStore(allAccounts, currentAccount),
 		mqttPublisher{client: client},
 		func() error {
-			if err := db.Ping(); err != nil {
-				return fmt.Errorf("postgress %w", err)
+			if err := allAccounts.Ping(); err != nil {
+				return fmt.Errorf("postgres all accounts %w", err)
+			}
+			if err := currentAccount.Ping(); err != nil {
+				return fmt.Errorf("postgres current account %w", err)
 			}
 			if !client.IsConnectionOpen() {
 				return fmt.Errorf("mqtt disconnected")
@@ -98,8 +102,10 @@ func (p mqttPublisher) PublishStatement(id string) error {
 func main() {
 	cfg := loadConfig()
 
-	db := connectToDb(cfg)
-	defer db.Close()
+	allAccounts := connectToDb(cfg.DatabaseUrlAllAccounts)
+	defer allAccounts.Close()
+	currentAccount := connectToDb(cfg.DatabaseUrlCurrentAccount)
+	defer currentAccount.Close()
 
 	if err := s3.EnsureBucket(cfg.S3Endpoint, cfg.S3Bucket, cfg.MinioRootUser, cfg.MinioRootPassword); err != nil {
 		fmt.Println(err)
@@ -109,5 +115,5 @@ func main() {
 	client := connectToMqtt(cfg)
 	defer client.Disconnect(250)
 
-	listenAndServe(cfg, db, client)
+	listenAndServe(cfg, allAccounts, currentAccount, client)
 }

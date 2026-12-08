@@ -29,7 +29,7 @@ flowchart LR
 | --- | --- | --- |
 | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/go/go-original.svg" alt="Go" width="28" height="28"> | **Go** | API, worker, loadgen |
 | `MQTT` | **Eclipse Mosquitto** | QoS 1 buffer while the worker is down |
-| <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/postgresql/postgresql-original.svg" alt="Postgres" width="28" height="28"> | **Postgres 17** | Readings, statements, counters |
+| <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/postgresql/postgresql-original.svg" alt="Postgres" width="28" height="28"> | **Postgres 17** | Readings, statements, counters; RLS per account |
 | `PDF` | **Gotenberg** | HTML → PDF |
 | `S3` | **Silo** | Private S3-compatible PDF store |
 | `SMTP` | **Mailpit** | Catches the statement email |
@@ -48,12 +48,24 @@ copy .env.example .env
 docker compose up -d --build
 ```
 
-Apply migrations once Postgres is healthy. Use the `POSTGRES_USER` and `POSTGRES_DB` values from your `.env` in place of the placeholders:
+Apply migrations once Postgres is healthy, then set passwords for the RLS roles (`relay_all_accounts` bypasses RLS; `relay_current_account` does not):
 
 ```powershell
 Get-ChildItem .\migrations\*.sql | Sort-Object Name | ForEach-Object {
-  Get-Content $_.FullName | docker compose exec -T postgres psql -U <POSTGRES_USER> -d <POSTGRES_DB>
+  Get-Content $_.FullName | docker compose exec -T postgres psql -U $env:POSTGRES_USER -d $env:POSTGRES_DB
 }
+
+docker compose exec -T postgres `
+  psql -U $env:POSTGRES_USER -d $env:POSTGRES_DB `
+  -c "alter role relay_all_accounts password '$env:RELAY_ALL_ACCOUNTS_PASSWORD'; alter role relay_current_account password '$env:RELAY_CURRENT_ACCOUNT_PASSWORD';"
+```
+
+API and worker connect with `DATABASE_URL_ALL_ACCOUNTS` / `DATABASE_URL_CURRENT_ACCOUNT`. Account-scoped writes set `app.current_account` so policies on `meter_readings`, `meter_reading_failures`, and `statements` only expose one account. Prove it after a burst:
+
+```powershell
+Get-Content .\data\rls-proof.sql |
+  docker compose exec -T -e PGPASSWORD=$env:RELAY_CURRENT_ACCOUNT_PASSWORD postgres `
+    psql -U relay_current_account -d $env:POSTGRES_DB
 ```
 
 Start the burst sender on the host (not in Compose):

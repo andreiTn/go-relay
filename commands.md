@@ -34,10 +34,23 @@ docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d --build a
 
 migrations
 ```
-Get-Content .\migrations\0001_accounts.sql | docker compose exec -T postgres psql -U <user> -d <db>
+Get-ChildItem .\migrations\*.sql | Sort-Object Name | ForEach-Object {
+  Get-Content $_.FullName | docker compose exec -T postgres psql -U $env:POSTGRES_USER -d $env:POSTGRES_DB
+}
+
+docker compose exec -T postgres `
+  psql -U $env:POSTGRES_USER -d $env:POSTGRES_DB `
+  -c "alter role relay_all_accounts password '$env:RELAY_ALL_ACCOUNTS_PASSWORD'; alter role relay_current_account password '$env:RELAY_CURRENT_ACCOUNT_PASSWORD';"
 ```
 
 psql
 ```
-docker compose exec postgres psql -U relay -d relay -c "select name, value from counters;"
+docker compose exec postgres psql -U $env:POSTGRES_USER -d $env:POSTGRES_DB -c "select name, value from counters;"
+```
+
+rls proof (as relay_current_account)
+```
+Get-Content .\data\rls-proof.sql |
+  docker compose exec -T -e PGPASSWORD=$env:RELAY_CURRENT_ACCOUNT_PASSWORD postgres `
+    psql -U relay_current_account -d $env:POSTGRES_DB
 ```

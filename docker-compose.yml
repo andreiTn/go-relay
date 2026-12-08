@@ -4,7 +4,8 @@ services:
       context: .
       target: api
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      DATABASE_URL_ALL_ACCOUNTS: postgres://relay_all_accounts:${RELAY_ALL_ACCOUNTS_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      DATABASE_URL_CURRENT_ACCOUNT: postgres://relay_current_account:${RELAY_CURRENT_ACCOUNT_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
       MQTT_URL: tcp://mqtt:1883
       DEMO_TOKEN: ${DEMO_TOKEN}
       S3_ENDPOINT: http://silo:9000
@@ -28,7 +29,8 @@ services:
       context: .
       target: worker
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      DATABASE_URL_ALL_ACCOUNTS: postgres://relay_all_accounts:${RELAY_ALL_ACCOUNTS_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      DATABASE_URL_CURRENT_ACCOUNT: postgres://relay_current_account:${RELAY_CURRENT_ACCOUNT_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
       MQTT_URL: tcp://mqtt:1883
       DEMO_TOKEN: ${DEMO_TOKEN}
       S3_ENDPOINT: http://silo:9000

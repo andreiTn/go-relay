@@ -7,20 +7,21 @@ import (
 )
 
 type Config struct {
-	DatabaseUrl       string
-	ApiUrl            string
-	MqttUrl           string
-	DemoToken         string
-	WorkerPool        int
-	S3Endpoint        string
-	S3PublicEndpoint  string
-	S3Bucket          string
-	MinioRootUser     string
-	MinioRootPassword string
-	SMTPAddr          string
-	MailFrom          string
-	MailTo            string
-	PublicAPIURL      string
+	DatabaseUrlAllAccounts    string
+	DatabaseUrlCurrentAccount string
+	ApiUrl                    string
+	MqttUrl                   string
+	DemoToken                 string
+	WorkerPool                int
+	S3Endpoint                string
+	S3PublicEndpoint          string
+	S3Bucket                  string
+	MinioRootUser             string
+	MinioRootPassword         string
+	SMTPAddr                  string
+	MailFrom                  string
+	MailTo                    string
+	PublicAPIURL              string
 }
 
 const (
@@ -29,9 +30,14 @@ const (
 )
 
 func Load() (Config, error) {
-	databaseUrl := os.Getenv("DATABASE_URL")
-	if databaseUrl == "" {
-		return Config{}, fmt.Errorf("missing DATABASE_URL")
+	databaseUrlAllAccounts := os.Getenv("DATABASE_URL_ALL_ACCOUNTS")
+	if databaseUrlAllAccounts == "" {
+		return Config{}, fmt.Errorf("missing DATABASE_URL_ALL_ACCOUNTS")
+	}
+
+	databaseUrlCurrentAccount := os.Getenv("DATABASE_URL_CURRENT_ACCOUNT")
+	if databaseUrlCurrentAccount == "" {
+		return Config{}, fmt.Errorf("missing DATABASE_URL_CURRENT_ACCOUNT")
 	}
 
 	mqttUrl := os.Getenv("MQTT_URL")
@@ -97,19 +103,20 @@ func Load() (Config, error) {
 	}
 
 	return Config{
-		ApiUrl:            apiUrl,
-		DatabaseUrl:       databaseUrl,
-		MqttUrl:           mqttUrl,
-		WorkerPool:        wp,
-		DemoToken:         demoToken,
-		S3Endpoint:        s3Endpoint,
-		S3PublicEndpoint:  s3PublicEndpoint,
-		S3Bucket:          s3Bucket,
-		MinioRootUser:     minioRootUser,
-		MinioRootPassword: minioRootPassword,
-		SMTPAddr:          smtpAddr,
-		MailFrom:          mailFrom,
-		MailTo:            mailTo,
-		PublicAPIURL:      publicAPIURL,
+		ApiUrl:                    apiUrl,
+		DatabaseUrlAllAccounts:    databaseUrlAllAccounts,
+		DatabaseUrlCurrentAccount: databaseUrlCurrentAccount,
+		MqttUrl:                   mqttUrl,
+		WorkerPool:                wp,
+		DemoToken:                 demoToken,
+		S3Endpoint:                s3Endpoint,
+		S3PublicEndpoint:          s3PublicEndpoint,
+		S3Bucket:                  s3Bucket,
+		MinioRootUser:             minioRootUser,
+		MinioRootPassword:         minioRootPassword,
+		SMTPAddr:                  smtpAddr,
+		MailFrom:                  mailFrom,
+		MailTo:                    mailTo,
+		PublicAPIURL:              publicAPIURL,
 	}, nil
 }

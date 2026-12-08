@@ -14,4 +14,6 @@ Price: **units × 5** cents.
 | `statement-harbor.json` | Bill for harbor over the demo window | After three + harbor batches: **12 units → 60 cents**. |
 | `statement-ridge.json` | Bill for ridge | After three batch only: **3 units → 15 cents**. |
 
-Clean slate before a timed demo so these numbers stay true. See `demo/demo-commands.md`.
+Clean slate before a timed demo so these numbers stay true.
+
+`rls-proof.sql` is not an HTTP fixture — run it as `relay_current_account` after readings exist to show each `app.current_account` only sees its own rows.

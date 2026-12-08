@@ -22,12 +22,19 @@ func main() {
 		os.Exit(1)
 	}
 
-	db, err := postgres.Open(cfg)
+	allAccounts, err := postgres.Open(cfg.DatabaseUrlAllAccounts)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	defer db.Close()
+	defer allAccounts.Close()
+
+	currentAccount, err := postgres.Open(cfg.DatabaseUrlCurrentAccount)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	defer currentAccount.Close()
 
 	endpoint := cfg.S3Endpoint
 	bucket := cfg.S3Bucket
@@ -55,7 +62,7 @@ func main() {
 	for i := 0; i < cfg.WorkerPool; i++ {
 		go func(worker int) {
 			for message := range jobs {
-				handleMeterReading(db, worker, message)
+				handleMeterReading(allAccounts, currentAccount, worker, message)
 			}
 		}(i)
 	}
@@ -68,7 +75,7 @@ func main() {
 	statements := make(chan mqtt.Message, 1)
 	go func() {
 		for message := range statements {
-			handleStatement(db, cfg, message)
+			handleStatement(allAccounts, currentAccount, cfg, message)
 		}
 	}()
 
@@ -82,13 +89,13 @@ func main() {
 	select {}
 }
 
-func handleMeterReading(db *sql.DB, worker int, message mqtt.Message) {
-	if err := postgres.AddInFlight(db); err != nil {
+func handleMeterReading(allAccounts, currentAccount *sql.DB, worker int, message mqtt.Message) {
+	if err := postgres.AddInFlight(allAccounts); err != nil {
 		slog.Error("meter reading", "worker", worker, "err", err)
 		return
 	}
 	defer func() {
-		if err := postgres.FinishInFlight(db); err != nil {
+		if err := postgres.FinishInFlight(allAccounts); err != nil {
 			slog.Error("meter reading", "worker", worker, "err", err)
 		}
 	}()
@@ -96,7 +103,7 @@ func handleMeterReading(db *sql.DB, worker int, message mqtt.Message) {
 	meterReading, err := mqtt.DecodeMeterReading(message.Payload)
 	if err != nil {
 		slog.Error("meter reading", "worker", worker, "err", err)
-		if setErr := postgres.SetLastError(db, err.Error()); setErr != nil {
+		if setErr := postgres.SetLastError(allAccounts, err.Error()); setErr != nil {
 			slog.Error("meter reading", "worker", worker, "err", setErr)
 			return
 		}
@@ -104,18 +111,18 @@ func handleMeterReading(db *sql.DB, worker int, message mqtt.Message) {
 		return
 	}
 
-	inserted, err := postgres.InsertMeterReading(db, meterReading)
+	inserted, err := postgres.InsertMeterReading(currentAccount, meterReading)
 	if err != nil {
 		// attempts is how many times this reading failed to insert.
 		// at 5 it is acked and not retried.
-		attempts, recErr := postgres.RecordFailure(db, meterReading.AccountID, meterReading.MeterReadingID)
+		attempts, recErr := postgres.RecordFailure(currentAccount, meterReading.AccountID, meterReading.MeterReadingID)
 		if recErr != nil {
 			slog.Error("meter reading", "worker", worker, "err", recErr)
 			return
 		}
 
 		slog.Error("meter reading failed", "worker", worker, "account_id", meterReading.AccountID, "meter_reading_id", meterReading.MeterReadingID, "attempts", attempts)
-		if setErr := postgres.SetLastError(db, err.Error()); setErr != nil {
+		if setErr := postgres.SetLastError(allAccounts, err.Error()); setErr != nil {
 			slog.Error("meter reading", "worker", worker, "err", setErr)
 			return
 		}
@@ -127,23 +134,23 @@ func handleMeterReading(db *sql.DB, worker int, message mqtt.Message) {
 	}
 
 	if !inserted {
-		if err := postgres.AddDuplicate(db); err != nil {
+		if err := postgres.AddDuplicate(allAccounts); err != nil {
 			slog.Error("meter reading", "worker", worker, "err", err)
-			if setErr := postgres.SetLastError(db, err.Error()); setErr != nil {
+			if setErr := postgres.SetLastError(allAccounts, err.Error()); setErr != nil {
 				slog.Error("meter reading", "worker", worker, "err", setErr)
 			}
 			message.Ack()
 			return
 		}
 	}
-	if err := postgres.SetLastError(db, ""); err != nil {
+	if err := postgres.SetLastError(allAccounts, ""); err != nil {
 		slog.Error("meter reading", "worker", worker, "err", err)
 	}
 	message.Ack()
 	slog.Info("stored", "worker", worker, "account_id", meterReading.AccountID, "meter_reading_id", meterReading.MeterReadingID)
 }
 
-func handleStatement(db *sql.DB, cfg config.Config, message mqtt.Message) {
+func handleStatement(allAccounts, currentAccount *sql.DB, cfg config.Config, message mqtt.Message) {
 	id, err := mqtt.DecodeStatement(message.Payload)
 	if err != nil {
 		slog.Error("statement", "err", err)
@@ -151,7 +158,7 @@ func handleStatement(db *sql.DB, cfg config.Config, message mqtt.Message) {
 		return
 	}
 
-	statement, err := postgres.GetStatement(db, id)
+	statement, err := postgres.GetStatement(allAccounts, id)
 	if err != nil {
 		slog.Error("statement", "id", id, "err", err)
 		return
@@ -164,7 +171,7 @@ func handleStatement(db *sql.DB, cfg config.Config, message mqtt.Message) {
 	needTotal := statement.Status == "pending"
 	var units int
 	if needTotal {
-		units, err = postgres.SumUnits(db, statement.AccountID, statement.WindowStart, statement.WindowEnd)
+		units, err = postgres.SumUnits(currentAccount, statement.AccountID, statement.WindowStart, statement.WindowEnd)
 		if err != nil {
 			slog.Error("statement", "id", id, "err", err)
 			return
@@ -207,7 +214,7 @@ func handleStatement(db *sql.DB, cfg config.Config, message mqtt.Message) {
 	}
 
 	if !statement.Emailed {
-		claimed, err := postgres.ClaimStatementEmailed(db, id)
+		claimed, err := postgres.ClaimStatementEmailed(currentAccount, statement.AccountID, id)
 		if err != nil {
 			slog.Error("statement", "id", id, "err", err)
 			return
@@ -216,7 +223,7 @@ func handleStatement(db *sql.DB, cfg config.Config, message mqtt.Message) {
 			link := cfg.PublicAPIURL + "/v1/statements/" + id + "/download?token=" + cfg.DemoToken
 			body := "Your statement is ready\r\n" + link + "\r\n"
 			if err := mailpit.Send(cfg.SMTPAddr, cfg.MailFrom, cfg.MailTo, "Statement "+id, body); err != nil {
-				if clearErr := postgres.ClearStatementEmailed(db, id); clearErr != nil {
+				if clearErr := postgres.ClearStatementEmailed(currentAccount, statement.AccountID, id); clearErr != nil {
 					slog.Error("statement", "id", id, "err", clearErr)
 				}
 				slog.Error("statement", "id", id, "err", err)
@@ -227,7 +234,7 @@ func handleStatement(db *sql.DB, cfg config.Config, message mqtt.Message) {
 	}
 
 	if needTotal {
-		if err := postgres.StoreStatementTotal(db, id, units, domain.Cents(units)); err != nil {
+		if err := postgres.StoreStatementTotal(currentAccount, statement.AccountID, id, units, domain.Cents(units)); err != nil {
 			slog.Error("statement", "id", id, "err", err)
 			return
 		}
